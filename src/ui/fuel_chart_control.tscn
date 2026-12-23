@@ -1,0 +1,9 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/ui/fuel_chart_control.gd" id="1_fuel_chart"]
+
+[node name="FuelChartControl" type="Control"]
+custom_minimum_size = Vector2(420, 190)
+mouse_filter = 2
+focus_mode = 0
+script = ExtResource("1_fuel_chart")

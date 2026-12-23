@@ -1,0 +1,173 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/ui/bottom_ui.gd" id="1_bottom"]
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_bottom"]
+bg_color = Color(0, 0, 0, 0.55)
+
+[node name="BottomUI" type="CanvasLayer"]
+layer = 10
+process_mode = 3
+script = ExtResource("1_bottom")
+
+[node name="BottomPanel" type="PanelContainer" parent="."]
+theme_override_styles/panel = SubResource("StyleBoxFlat_bottom")
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -280.0
+mouse_filter = 2
+
+[node name="Margin" type="MarginContainer" parent="BottomPanel"]
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
+
+[node name="BottomTabs" type="TabContainer" parent="BottomPanel/Margin"]
+unique_name_in_owner = true
+focus_mode = 0
+layout_mode = 2
+
+[node name="Events" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs"]
+layout_mode = 2
+
+[node name="WarningsLabel" type="Label" parent="BottomPanel/Margin/BottomTabs/Events"]
+unique_name_in_owner = true
+theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+autowrap_mode = 2
+
+[node name="EventLog" type="RichTextLabel" parent="BottomPanel/Margin/BottomTabs/Events"]
+unique_name_in_owner = true
+theme_override_font_sizes/normal_font_size = 14
+layout_mode = 2
+size_flags_vertical = 3
+bbcode_enabled = false
+scroll_following = true
+
+[node name="People" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs"]
+layout_mode = 2
+
+[node name="PeopleActions" type="HBoxContainer" parent="BottomPanel/Margin/BottomTabs/People"]
+unique_name_in_owner = true
+theme_override_constants/separation = 8
+layout_mode = 2
+
+[node name="HireButton" type="Button" parent="BottomPanel/Margin/BottomTabs/People/PeopleActions"]
+unique_name_in_owner = true
+focus_mode = 0
+layout_mode = 2
+text = "Hire staff 50cr"
+
+[node name="PeopleScroll" type="ScrollContainer" parent="BottomPanel/Margin/BottomTabs/People"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="PeopleList" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="GuestsHeader" type="Label" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+text = "Guests"
+
+[node name="GuestsRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_constants/separation = 2
+layout_mode = 2
+
+[node name="StaffHeader" type="Label" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+text = "Staff"
+
+[node name="StaffRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_constants/separation = 2
+layout_mode = 2
+
+[node name="RaidersHeader" type="Label" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+text = "Raiders"
+
+[node name="RaidersRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_constants/separation = 2
+layout_mode = 2
+
+[node name="RatsHeader" type="Label" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+text = "Rats"
+
+[node name="RatsRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_constants/separation = 2
+layout_mode = 2
+
+[node name="CatsHeader" type="Label" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+text = "Cats"
+
+[node name="CatsRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_constants/separation = 2
+layout_mode = 2
+
+[node name="TradersHeader" type="Label" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+text = "Traders"
+
+[node name="TradersRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/People/PeopleScroll/PeopleList"]
+unique_name_in_owner = true
+theme_override_constants/separation = 2
+layout_mode = 2
+
+[node name="Schedule" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs"]
+layout_mode = 2
+
+[node name="ScheduleInfo" type="Label" parent="BottomPanel/Margin/BottomTabs/Schedule"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 14
+layout_mode = 2
+autowrap_mode = 2
+text = "Staff shifts"
+
+[node name="ScheduleScroll" type="ScrollContainer" parent="BottomPanel/Margin/BottomTabs/Schedule"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="ScheduleRows" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs/Schedule/ScheduleScroll"]
+unique_name_in_owner = true
+theme_override_constants/separation = 4
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="Building" type="VBoxContainer" parent="BottomPanel/Margin/BottomTabs"]
+layout_mode = 2
+
+[node name="BuildScroll" type="ScrollContainer" parent="BottomPanel/Margin/BottomTabs/Building"]
+layout_mode = 2
+size_flags_vertical = 3
+horizontal_scroll_mode = 1
+
+[node name="BuildMenu" type="HBoxContainer" parent="BottomPanel/Margin/BottomTabs/Building/BuildScroll"]
+unique_name_in_owner = true
+theme_override_constants/separation = 16
+layout_mode = 2
+size_flags_horizontal = 3
