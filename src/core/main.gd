@@ -688,7 +688,7 @@ func _ready() -> void:
 	_view.overlay_changed.connect(_on_overlay_changed)
 
 	_cam = StationCamera.new()
-	_cam.position = Vector2(_grid.size) * StationView.TILE_SIZE * 0.5
+	_frame_starter_station()
 	add_child(_cam)
 	_cam.make_current()
 	_cam.camera_moved.connect(_unlock_camera)
@@ -5127,6 +5127,25 @@ func get_fuel_machine(anchor: Vector2i) -> Dictionary:
 ## inspector open. Closing the inspector by its X, or toggling it
 ## from its People row, does NOT unlock: those are inspector
 ## actions, and the lock is independent of the panel.
+## Opening framing (Matt, 2026-12-23): centre the starter station
+## in the visible area between the top bar (112px) and the bottom
+## panel (280px), not the full canvas, and zoom so the whole
+## 10x16 starter fits that area with a margin. Small browser
+## windows zoom out instead of clipping the station under the UI.
+const TOP_BAR_H := 112.0
+const BOTTOM_PANEL_H := 280.0
+func _frame_starter_station() -> void:
+	var view_size := get_viewport_rect().size
+	var visible_h: float = maxf(view_size.y - TOP_BAR_H - BOTTOM_PANEL_H, 120.0)
+	var starter_px := Vector2(10, 16) * StationView.TILE_SIZE
+	var fit: float = minf(view_size.x * 0.9 / starter_px.x, visible_h * 0.92 / starter_px.y)
+	var z: float = clampf(fit, _cam.min_zoom, 1.0)
+	_cam.zoom = Vector2(z, z)
+	var centre := (Vector2(STARTER_ORIGIN) + Vector2(5, 8)) * StationView.TILE_SIZE
+	# Visible centre sits above canvas centre by half the UI
+	# imbalance; shift the camera down by that much (in world px)
+	# so the station lands in the middle of what the player sees.
+	_cam.position = centre + Vector2(0, (BOTTOM_PANEL_H - TOP_BAR_H) * 0.5 / z)
 func _is_following() -> bool:
 	return _follow_target != null and is_instance_valid(_follow_target)
 ## Single writer for the follow lock: the followed agent is the
