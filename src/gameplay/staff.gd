@@ -4775,3 +4775,4 @@ func _name_label_text() -> String:
 
 
 
+	return super._name_label_text()
