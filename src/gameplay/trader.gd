@@ -196,6 +196,7 @@ func status_line() -> String:
 
 func _process(delta: float) -> void:
 	_tick_shout(delta)
+	_tick_chat(delta)
 	if _grid == null or _rooms == null:
 		return
 	if state == State.DEAD or state == State.BOARDED:
@@ -1031,6 +1032,7 @@ func _tick_using(delta: float) -> void:
 		# staff member has to clean before the room earns its
 		# dedicated bonus again. A jukebox use starts the room-wide
 		# music (Main runs the trickle from the signal).
+		note_shared_service(_target_cell)
 		_grid.add_wear(_target_cell)
 		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
 			_leave_mess()
@@ -1863,3 +1865,47 @@ func _draw_body() -> void:
 		draw_string(font, Vector2(-4, 4), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 
+
+
+# --- Opinion + chats (Matt, 2026-12-23) ----------------------------------
+# The trader is a recurring character: same name, opinion persists
+# across visits (Main keeps the name; Agent store keyed by id 2000).
+# Trader chats like staff (recreation outcome), including in the
+# cargo dock. Never a brawl starter/target in v1 (armed, no
+# BRAWLING state).
+
+func opinion_eligible() -> bool:
+	return is_alive()
+
+
+func is_fighting_raider() -> bool:
+	return state == State.FIGHTING and _fight_raider != null and is_instance_valid(_fight_raider)
+
+
+func _chat_kind() -> String:
+	return "trader"
+
+
+func _chat_eligible() -> bool:
+	match state:
+		State.IDLE, State.WANDER, State.TO_FACILITY:
+			return true
+		State.USING:
+			return _use_need == "hunger" or _use_need == "recreation"
+		_:
+			return false
+
+
+func _chat_mood() -> float:
+	return (rest + hunger + recreation) / 3.0
+
+
+func _chat_topic_hint() -> String:
+	return "money"
+
+
+func _apply_chat_outcome(good: bool, _glyph: String) -> void:
+	recreation = clampf(recreation + (8.0 if good else -5.0), 0.0, 100.0)
+	if state == State.IDLE or state == State.WANDER:
+		thought = "Great chat!" if good else "Awkward silence..."
+		status_changed.emit()

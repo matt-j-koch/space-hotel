@@ -306,7 +306,8 @@ var _used_names := {}  # agent display name -> true, for agents currently aboard
 var _next_bot_number := 1  # staffbot designations run Unit 1, Unit 2, ...; the counter never repeats, so a designation is never reused
 var _rats: Array[Rat] = []
 var _cats: Array[Cat] = []
-var _trader: Trader = null  # the trader currently aboard, or null between visits
+var _trader: Trader = null
+var _trader_name := ""  # recurring character (Matt, 2026-12-23): same trader every visit, opinion persists  # the trader currently aboard, or null between visits
 var _trader_stock: Array = []  # this visit's shop stock: {"kind": "licence" | "weapon" | "cat" | "staffbot", "tier": String, "machine": int, "price": int, "label": String}
 var _trader_fuel_remaining := 0  # fuel units this trader still offers (StationFuel.TRADER_SUPPLY per visit; shown once Fuel I is owned)
 var _fuel_sales := {}  # shuttle id -> {"timer": float, "wants": bool, "done": bool}: the per-shuttle fill attempt (see _update_fuel_sales)
@@ -871,6 +872,14 @@ func _advance_clock(delta: float) -> void:
 		_day += 1
 		midnight_reached.emit(_day)
 		_reset_hygiene_counts()
+		var aboard_ids: Array = []
+		for guest in _guests:
+			if is_instance_valid(guest):
+				aboard_ids.append(guest.agent_id())
+		for member in _staff:
+			if is_instance_valid(member) and not member.is_bot and not member.is_for_sale:
+				aboard_ids.append(member.agent_id())
+		Agent.opinion_midnight(aboard_ids)
 	_rooms.set_current_hour(_current_hour())
 	# Hour boundary: the one clock-driven lights transition
 	# check (step 5), plus an immediate panel refresh so the
@@ -1332,7 +1341,9 @@ func _spawn_trader(docked: Dictionary) -> void:
 		add_child(trader)
 		trader.process_mode = Node.PROCESS_MODE_PAUSABLE  # frozen while the game is paused
 		trader.setup(_grid, _rooms, _reservations, _shuttles, _power, _food, _medical, _weapon_tier)
-		trader.agent_name = _unique_name(false)
+		if _trader_name.is_empty():
+			_trader_name = _unique_name(false)
+		trader.agent_name = _trader_name
 		trader.spawn_at(c)
 		trader.boarded.connect(_on_trader_boarded)
 		trader.died.connect(_on_trader_died)
@@ -1701,6 +1712,9 @@ func _on_trader_died(trader: Trader) -> void:
 		_log("The trader died in vacuum!")
 	else:
 		_log("The trader died!")
+	_release_name(_trader_name)
+	_trader_name = ""
+	Agent.clear_opinion_agent(Trader.TRADER_ID)
 	_end_trader_visit()
 
 
@@ -1734,8 +1748,7 @@ func _on_trader_shot(from_pos: Vector2, to_pos: Vector2) -> void:
 func _end_trader_visit() -> void:
 	_remove_sale_goods()
 	if _trader != null and is_instance_valid(_trader):
-		_release_name(_trader.agent_name)
-		_trader.queue_free()
+		_trader.queue_free()  # name kept: recurring trader returns
 	_trader = null
 	_events.trader = null  # raid size stops counting the trader
 	_trader_stock.clear()
@@ -4814,6 +4827,15 @@ func get_people() -> Array:
 	# "Being pet"). "stock" is the trader's shop stock, present only
 	# on the trader record (see _roll_trader_stock).
 	var out: Array = []
+	var opinion_names := {}
+	for guest in _guests:
+		if is_instance_valid(guest):
+			opinion_names[guest.agent_id()] = guest.agent_name
+	for member in _staff:
+		if is_instance_valid(member) and not member.is_bot and not member.is_for_sale:
+			opinion_names[member.agent_id()] = member.agent_name
+	if _trader != null and is_instance_valid(_trader):
+		opinion_names[_trader.agent_id()] = _trader.agent_name
 	for guest in _guests:
 		if not is_instance_valid(guest):
 			continue
@@ -4844,6 +4866,7 @@ func get_people() -> Array:
 			"job": "",
 			"last_job": "",
 			"thought": guest.thought,
+			"relationships": Agent.relationships_for(guest.agent_id(), opinion_names),
 			"powered": true,
 		})
 	for member in _staff:
@@ -4872,6 +4895,7 @@ func get_people() -> Array:
 			"job": job_text,
 			"last_job": member._last_job,
 			"thought": member.thought,
+			"relationships": [] if member.is_bot or member.is_for_sale else Agent.relationships_for(member.agent_id(), opinion_names),
 			"powered": member._powered,
 			"priorities": member.get_job_priorities(),
 			"skills": member.get_skills(),
@@ -4915,6 +4939,7 @@ func get_people() -> Array:
 			"job": "",
 			"last_job": "",
 			"thought": "",
+			"relationships": [],
 			"powered": true,
 		})
 	for i in _rats.size():
@@ -4939,6 +4964,7 @@ func get_people() -> Array:
 			"job": "",
 			"last_job": "",
 			"thought": "",
+			"relationships": [],
 			"powered": true,
 		})
 	for cat in _cats:
@@ -4962,6 +4988,7 @@ func get_people() -> Array:
 			"job": cat.activity_text(),
 			"last_job": "",
 			"thought": "",
+			"relationships": [],
 			"powered": true,
 			# For-sale cats show " · For sale" in the name (the old
 			# detail column is gone); a cat already owned shows none.
@@ -4994,6 +5021,7 @@ func get_people() -> Array:
 			"job": _trader.activity_text(),
 			"last_job": "",
 			"thought": _trader.thought,
+			"relationships": Agent.relationships_for(_trader.agent_id(), opinion_names),
 			"powered": true,
 			"stock": _trader_stock_display(),
 			"fuel_offer": trader_fuel_offer(),

@@ -177,6 +177,11 @@ func _build_inspector() -> void:
 	thought.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(thought)
 	_insp["thought"] = thought
+	var relationships := Label.new()
+	relationships.add_theme_font_size_override("font_size", 14)
+	relationships.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(relationships)
+	_insp["relationships"] = relationships
 	var needs_row := HBoxContainer.new()
 	needs_row.add_theme_constant_override("separation", 8)
 	body.add_child(needs_row)
@@ -486,6 +491,7 @@ func _refresh_fuel_machine() -> void:
 	(_insp["wallet"] as Label).visible = false
 	(_insp["stats"] as Label).visible = false
 	(_insp["thought"] as Label).visible = false
+	(_insp["relationships"] as Label).visible = false
 	_hide_light()
 	var head: Label = _insp["fuel_machine_head"] as Label
 	head.text = String(d["name"])
@@ -541,6 +547,16 @@ func refresh() -> void:
 	if thought_label.visible:
 		var thought_text: String = String(d.get("thought", ""))
 		thought_label.text = thought_text if not thought_text.is_empty() else "—"
+	var rel_label: Label = _insp["relationships"] as Label
+	var rel_rows: Array = d.get("relationships", [])
+	if (kind == "guest" or kind == "staff" or kind == "trader") and not rel_rows.is_empty():
+		var lines: Array[String] = []
+		for row in rel_rows:
+			lines.append("%s %s (%+d)" % [String(row["tier"]), String(row["name"]), int(row["value"])])
+		rel_label.text = "\n".join(lines)
+		rel_label.visible = true
+	else:
+		rel_label.visible = false
 	var needs_row: HBoxContainer = _insp["needs_row"] as HBoxContainer
 	needs_row.visible = kind == "guest" or kind == "staff" or kind == "trader"
 	if needs_row.visible:
@@ -635,6 +651,7 @@ func _refresh_light() -> void:
 	(_insp["wallet"] as Label).visible = false
 	(_insp["stats"] as Label).visible = false
 	(_insp["thought"] as Label).visible = false
+	(_insp["relationships"] as Label).visible = false
 	(_insp["light_head"] as Label).text = String(d["name"])
 	(_insp["light_head"] as Label).visible = true
 	var toggle: Button = _insp["light_toggle"] as Button

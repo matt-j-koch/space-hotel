@@ -483,6 +483,28 @@ func agent_id() -> int:
 	return guest_id
 
 
+func opinion_eligible() -> bool:
+	return is_alive()
+
+
+func is_brawler() -> bool:
+	return has_trait(Trait.BRAWLER)
+
+
+func is_fighting_raider() -> bool:
+	return state == State.FIGHTING and not _combat_melee and _combat_target != null and is_instance_valid(_combat_target) and _combat_target.is_in_group("raiders")
+
+
+func apply_brawl_reward() -> void:
+	if is_brawler():
+		_add_satisfaction(PERSONALITY_SATISFACTION, SAT_REASON_PERSONALITY, "Good bout")
+		recreation = minf(100.0, recreation + 15.0)
+		thought = "Good bout!"
+	else:
+		_add_satisfaction(-6.0, SAT_REASON_PERSONALITY, "Dragged into a brawl")
+		thought = "That hurt..."
+
+
 func has_trait(personality: int) -> bool:
 	return _traits.has(personality)
 
@@ -3044,6 +3066,9 @@ func _tick_using(delta: float) -> void:
 		# the tracked unavailable-service malus.
 		if _use_need == "rest":
 			_refund_unavailable_malus()
+		note_shared_service(_target_cell)
+		if _use_need == "hunger" or _use_need == "recreation":
+			_note_served_by_staff()
 		service_completed.emit(_ledger_category(), _use_stolen)
 		# Every completed use wears the facility: after WEAR_LIMIT
 		# uses it is worn out and unusable until staff repair it.
@@ -3131,6 +3156,7 @@ func finish_game() -> void:
 	else:
 		thought = "Good game"
 	thought += _dark_malus_suffix()
+	note_shared_service(anchor)
 	service_completed.emit("entertainment", _use_stolen)
 	_release_all_claims()
 	_meal_kind = ""
@@ -3461,14 +3487,14 @@ func _tick_personalities(delta: float) -> void:
 		if _slob_timer <= 0.0:
 			_slob_timer = SLOB_MESS_INTERVAL
 			if _rooms.room_at(_current_cell) != null:
-				_leave_mess()
+				_leave_mess(true)
 	if has_trait(Trait.HEALER):
 		_healer_timer -= delta
 		if _healer_timer <= 0.0:
 			_healer_timer = 0.5
 			_heal_room_mates(HEALER_RATE * 0.5)
 	if state == State.IDLE or state == State.WANDER:
-		_try_personality_combat()
+		_try_personality_combat(delta)
 
 
 func _heal_room_mates(amount: float) -> void:
@@ -3486,7 +3512,10 @@ func _heal_room_mates(amount: float) -> void:
 			var other_room := _rooms.room_at(other.current_cell())
 			if other_room == null or other_room.id != my_room.id:
 				continue
+			var before: float = other.health
 			other.health = minf(100.0, other.health + amount)
+			if other.health > before:
+				add_opinion_daily("heal", other.agent_id(), agent_id(), 2)
 
 
 func _start_floor_sleep() -> void:
@@ -3513,28 +3542,36 @@ func _tick_floor_sleep(delta: float) -> void:
 		_decide()
 
 
-func _try_personality_combat() -> void:
+func _try_personality_combat(delta) -> void:
 	var my_room := _rooms.room_at(_current_cell)
 	if my_room == null or my_room.is_airlock:
 		return
-	if has_trait(Trait.BRAWLER) and health > 50.0:
-		for other in get_tree().get_nodes_in_group("guests"):
-			if other == self or not other.is_alive() or not other.has_trait(Trait.BRAWLER) or other.health <= 50.0:
-				continue
-			if other.state != State.IDLE and other.state != State.WANDER and other.state != State.FIGHTING:
-				continue
-			var r := _rooms.room_at(other.current_cell())
-			if r != null and r.id == my_room.id:
-				_start_combat(other, true)
-				return
-		for other in get_tree().get_nodes_in_group("staff"):
-			if other.is_bot or not other.is_alive() or other._trait != Staff.Trait.BRAWLER or other.health <= 50.0:
-				continue
-			if other.state != Staff.State.IDLE and not (other.state == Staff.State.BRAWLING and other._brawl_target == self):
-				continue
-			var r2 := _rooms.room_at(other.current_cell())
-			if r2 != null and r2.id == my_room.id:
-				_start_combat(other, true)
+	# Opinion brawls (Matt, 2026-12-23): encounter roll every 2s,
+	# 25% trigger, gates by pairing (see Agent.brawl_gate_open),
+	# 60s pair cooldown, health above each side's stop threshold.
+	_opinion_brawl_timer -= delta
+	if _opinion_brawl_timer <= 0.0:
+		_opinion_brawl_timer = 2.0
+		if health > brawl_stop_health() and randf() < BRAWL_TRIGGER_CHANCE:
+			var candidates: Array = []
+			for group in ["guests", "staff"]:
+				for other in get_tree().get_nodes_in_group(group):
+					if other == self or not other.opinion_eligible() or not other.is_alive():
+						continue
+					if other.health <= other.brawl_stop_health():
+						continue
+					if other is Guest and other.state != State.IDLE and other.state != State.WANDER and other.state != State.FIGHTING:
+						continue
+					if other is Staff and other.state != Staff.State.IDLE and not (other.state == Staff.State.BRAWLING and other._brawl_target == self):
+						continue
+					if not brawl_gate_open(other) or not brawl_pair_ready(agent_id(), other.agent_id()):
+						continue
+					var r := _rooms.room_at(other.current_cell())
+					if r != null and r.id == my_room.id:
+						candidates.append(other)
+			if not candidates.is_empty():
+				candidates.shuffle()
+				_start_combat(candidates[0], true)
 				return
 	if has_trait(Trait.GUNSLINGER) or has_trait(Trait.DESPERADO):
 		for raider in get_tree().get_nodes_in_group("raiders"):
@@ -3576,6 +3613,11 @@ func _start_combat(target, melee: bool) -> void:
 	state = State.FIGHTING
 	thought = "Brawling!" if melee else "Drawing a pistol!"
 	say("Let's fight!" if melee else "Get down!")
+	if melee:
+		note_brawl_started(agent_id(), target.agent_id())
+		note_brawl_witnesses(target)
+	elif target.is_in_group("raiders"):
+		note_raider_bond()
 	status_changed.emit()
 
 
@@ -3591,10 +3633,8 @@ func _tick_combat(delta: float) -> void:
 	if target == null or not is_instance_valid(target) or not target.is_alive():
 		_end_combat()
 		return
-	if _combat_melee and (health <= 50.0 or target.health <= 50.0):
-		_add_satisfaction(PERSONALITY_SATISFACTION, SAT_REASON_PERSONALITY, "Good bout")
-		recreation = minf(100.0, recreation + 15.0)
-		thought = "Good bout!"
+	if _combat_melee and (health <= brawl_stop_health() or target.health <= target.brawl_stop_health()):
+		finish_brawl_outcome(target)
 		_end_combat()
 		return
 	var my_room := _rooms.room_at(_current_cell)
@@ -3630,8 +3670,6 @@ func _tick_combat(delta: float) -> void:
 	if _combat_melee:
 		_combat_timer = BRAWLER_INTERVAL
 		target.take_damage(BRAWLER_DAMAGE, "Beaten to death")
-		if target is Staff:
-			target.recreation = minf(100.0, target.recreation + 5.0)
 		return
 	_combat_timer = float(Staff.WEAPON_TIERS[clampi(weapon_tier, 0, Staff.WEAPON_TIERS.size() - 1)]["interval"])
 	if has_trait(Trait.DESPERADO):
@@ -3684,11 +3722,15 @@ func _thief_catch_check(price: int) -> bool:
 			continue
 		var r := _rooms.room_at(member.current_cell())
 		if r != null and r.id == my_room.id:
-			witness = member
-			break
+			# Witnessed stealing: -4 toward the thief (once per
+			# day per pair; caught adds -2 more below, total -6).
+			add_opinion_daily("theft", member.agent_id(), agent_id(), -4)
+			if witness == null:
+				witness = member
 	if witness == null or randf() >= THIEF_CATCH_CHANCE:
 		return true
 	witness.say("Thief!")
+	add_opinion_ids(witness.agent_id(), agent_id(), -2)
 	if credits >= price * 2:
 		credits -= price * 2
 		spent += price * 2
@@ -3957,6 +3999,7 @@ func _chat_good_chance(partner: Agent) -> float:
 			chance -= 0.1
 		if (has_trait(Trait.FOODIE) or other_guest.has_trait(Trait.FOODIE)) and _room_has_machine(room, StationGrid.Machine.DINING):
 			chance += 0.1
+	chance += float(opinion_of(partner) + partner.opinion_of(self)) * 0.5 * OPINION_CHAT_ODDS_PER_POINT
 	return clampf(chance, 0.05, 0.95)
 
 
@@ -4087,3 +4130,27 @@ func _draw_body() -> void:
 
 
 
+
+
+## Guest served (meal/drink/game completed): +1 toward the nearest
+## human staff member in the room. Stock is anonymous, so the
+## actual cook/bartender is not identifiable; nearest staff present
+## is the approximation (flagged for Matt).
+func _note_served_by_staff() -> void:
+	var room := _rooms.room_at(_current_cell)
+	if room == null:
+		return
+	var best = null
+	var best_dist := 999
+	for member in get_tree().get_nodes_in_group("staff"):
+		if member.is_bot or member.is_for_sale or not member.is_alive():
+			continue
+		var r := _rooms.room_at(member.current_cell())
+		if r == null or r.id != room.id:
+			continue
+		var dist: int = maxi(absi(_current_cell.x - member.current_cell().x), absi(_current_cell.y - member.current_cell().y))
+		if dist < best_dist:
+			best_dist = dist
+			best = member
+	if best != null:
+		add_opinion_toward(best, 1)

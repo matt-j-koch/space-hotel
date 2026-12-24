@@ -228,7 +228,8 @@ var _chat_duration := 0.0  # rolled length of the current chat
 var _chat_glyph := "neutral"  # topic glyph shown during the chat
 var _chat_outcome_glyph := ""  # outcome glyph shown briefly after; empty = none
 var _chat_outcome_timer := 0.0
-var _chat_roll_timer := 1.0  # seconds until the next initiation roll
+var _chat_roll_timer := 1.0
+var _opinion_brawl_timer := 1.0  # seconds until the next opinion-brawl encounter roll  # seconds until the next initiation roll
 var _chat_cooldown := 0.0  # personal seconds until this agent may chat again
 var _chat_pair_cooldowns := {}  # partner instance id -> seconds until this pair may chat again
 var _chat_bubble: Node2D = null  # ChatBubble child, created lazily by _tick_chat
@@ -277,6 +278,265 @@ var _doors_opened_by_me := {}  # Vector2i -> true, doors this agent opened
 ## Subclasses return their own id (guest_id / staff_id).
 func agent_id() -> int:
 	return -1
+
+# --- Agent-agent opinion (Matt, 2026-12-23) -------------------------------
+# -20..+20, default 0, staff/guests/trader only. Static store keyed
+# by agent_id (ids never reused; trader id 2000 is the recurring
+# character). No agent references are stored, so nothing can dangle
+# when someone departs or dies. Main decays + prunes at midnight.
+const OPINION_MIN := -20
+const OPINION_MAX := 20
+const OPINION_CHAT_GOOD := 2
+const OPINION_CHAT_BAD := -2
+const OPINION_CHAT_ODDS_PER_POINT := 0.02
+const OPINION_INSULT_CHANCE := 0.3
+const OPINION_INSULT_EXTRA := -3
+const BRAWL_TRIGGER_CHANCE := 0.25
+const BRAWL_PAIR_COOLDOWN := 60.0
+static var _opinions := {}  # "from_id:to_id" -> int
+static var _opinion_daily := {}  # "kind:from_id:to_id" -> true, cleared at midnight
+static var _brawl_cooldown_until := {}  # "low_id:high_id" -> ticks msec
+static var _brawl_outcome_done := {}  # pair key -> ticks msec of outcome application
+static var _tantrum_smashed := {}  # "x,y" -> thrower agent_id
+
+
+static func _opinion_key(from_id: int, to_id: int) -> String:
+	return "%d:%d" % [from_id, to_id]
+
+
+static func _pair_key(a_id: int, b_id: int) -> String:
+	return "%d:%d" % [mini(a_id, b_id), maxi(a_id, b_id)]
+
+
+static func opinion_between(from_id: int, to_id: int) -> int:
+	if from_id == to_id or from_id < 0 or to_id < 0:
+		return 0
+	return int(_opinions.get(_opinion_key(from_id, to_id), 0))
+
+
+static func add_opinion_ids(from_id: int, to_id: int, delta: int) -> void:
+	if from_id == to_id or from_id < 0 or to_id < 0 or delta == 0:
+		return
+	var key := _opinion_key(from_id, to_id)
+	var value: int = clampi(int(_opinions.get(key, 0)) + delta, OPINION_MIN, OPINION_MAX)
+	if value == 0:
+		_opinions.erase(key)
+	else:
+		_opinions[key] = value
+
+
+## Once-per-day gated opinion (passive shared service, healing,
+## slob mess, raider bond): returns true when it applied.
+static func add_opinion_daily(kind: String, from_id: int, to_id: int, delta: int) -> bool:
+	var key := "%s:%s" % [kind, _opinion_key(from_id, to_id)]
+	if _opinion_daily.has(key):
+		return false
+	_opinion_daily[key] = true
+	add_opinion_ids(from_id, to_id, delta)
+	return true
+
+
+static func clear_opinion_agent(agent_id_value: int) -> void:
+	for key in _opinions.keys():
+		var parts: PackedStringArray = String(key).split(":")
+		if parts.size() == 2 and (int(parts[0]) == agent_id_value or int(parts[1]) == agent_id_value):
+			_opinions.erase(key)
+
+
+static func opinion_tier_name(value: int) -> String:
+	if value >= 20:
+		return "Bonded"
+	if value >= 13:
+		return "Close"
+	if value >= 6:
+		return "Friendly"
+	if value >= -5:
+		return "Neutral"
+	if value >= -12:
+		return "Dislike"
+	return "Hostile"
+
+
+## Top 2 and bottom 2 relationships for the inspector, as
+## [{name, value, tier}], positives first. names: id -> display name
+## for agents currently aboard (Main builds it); entries whose other
+## side is not aboard are skipped.
+static func relationships_for(agent_id_value: int, names: Dictionary) -> Array:
+	var rows: Array = []
+	for key in _opinions.keys():
+		var parts: PackedStringArray = String(key).split(":")
+		if parts.size() != 2 or int(parts[0]) != agent_id_value:
+			continue
+		var other_id := int(parts[1])
+		if not names.has(other_id):
+			continue
+		var value := int(_opinions[key])
+		if value == 0:
+			continue
+		rows.append({"name": String(names[other_id]), "value": value, "tier": opinion_tier_name(value)})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["value"]) > int(b["value"]))
+	var out: Array = []
+	for i in mini(2, rows.size()):
+		if int(rows[i]["value"]) > 0:
+			out.append(rows[i])
+	var bottom: Array = []
+	for i in range(rows.size() - 1, -1, -1):
+		if int(rows[i]["value"]) < 0 and bottom.size() < 2:
+			bottom.append(rows[i])
+	bottom.reverse()
+	out.append_array(bottom)
+	return out
+
+
+## Midnight: decay 1 toward 0 (close pairs stop at +13 so bonded
+## friendships do not drift to strangers), clear daily gates, and
+## prune entries for agents no longer aboard. Trader id 2000 is
+## always kept: the recurring character's relationships persist
+## between visits.
+static func opinion_midnight(aboard_ids: Array) -> void:
+	_opinion_daily.clear()
+	var keep := {2000: true}
+	for id_value in aboard_ids:
+		keep[int(id_value)] = true
+	for key in _opinions.keys():
+		var parts: PackedStringArray = String(key).split(":")
+		if parts.size() != 2 or not keep.has(int(parts[0])) or not keep.has(int(parts[1])):
+			_opinions.erase(key)
+			continue
+		var value := int(_opinions[key])
+		if value > 13:
+			value -= 1
+		elif value > 0 and value < 13:
+			value -= 1
+		elif value < 0:
+			value += 1
+		if value == 0:
+			_opinions.erase(key)
+		else:
+			_opinions[key] = value
+
+
+## Opinion participation hooks. Bots/cats/rats/raiders never take
+## part; subclasses opt in.
+func opinion_eligible() -> bool:
+	return false
+
+
+func is_brawler() -> bool:
+	return false
+
+
+func opinion_of(other: Agent) -> int:
+	return opinion_between(agent_id(), other.agent_id())
+
+
+func add_opinion_toward(other: Agent, delta: int) -> void:
+	if opinion_eligible() and other.opinion_eligible():
+		add_opinion_ids(agent_id(), other.agent_id(), delta)
+
+
+## Brawl gate by pairing (Matt, 2026-12-23): brawler-brawler any
+## opinion, brawler vs non-brawler at Dislike or below, non vs non
+## at Hostile only. Uses the more negative direction.
+func brawl_gate_open(other: Agent) -> bool:
+	if is_brawler() and other.is_brawler():
+		return true
+	var worst: int = mini(opinion_of(other), other.opinion_of(self))
+	if is_brawler() or other.is_brawler():
+		return worst <= -6
+	return worst <= -13
+
+
+func brawl_stop_health() -> float:
+	return 50.0 if is_brawler() else 70.0
+
+
+static func brawl_pair_ready(a_id: int, b_id: int) -> bool:
+	return Time.get_ticks_msec() >= int(_brawl_cooldown_until.get(_pair_key(a_id, b_id), 0))
+
+
+static func note_brawl_started(a_id: int, b_id: int) -> void:
+	_brawl_cooldown_until[_pair_key(a_id, b_id)] = Time.get_ticks_msec() + int(BRAWL_PAIR_COOLDOWN * 1000.0)
+
+
+## Apply a finished bout's outcomes to both sides exactly once
+## (whichever side's tick notices the end first calls this):
+## brawlers gain opinion +2 and their enjoyment reward, non-brawlers
+## lose opinion -3 and take the reluctance penalty. Subclasses
+## apply their own satisfaction/recreation via apply_brawl_reward.
+func finish_brawl_outcome(partner: Agent) -> void:
+	var key := _pair_key(agent_id(), partner.agent_id())
+	var now := Time.get_ticks_msec()
+	if now - int(_brawl_outcome_done.get(key, -1000000)) < int(BRAWL_PAIR_COOLDOWN * 1000.0):
+		return
+	_brawl_outcome_done[key] = now
+	for side in [self, partner]:
+		var other: Agent = partner if side == self else self
+		if side.is_brawler():
+			add_opinion_ids(side.agent_id(), other.agent_id(), 2)
+		else:
+			add_opinion_ids(side.agent_id(), other.agent_id(), -3)
+		side.apply_brawl_reward()
+
+
+func apply_brawl_reward() -> void:
+	pass
+
+
+## Witnesses: guests in the room take -2 satisfaction when a brawl
+## starts, any room (Matt, 2026-12-23). Called once by the starter.
+func note_brawl_witnesses(partner: Agent) -> void:
+	var room := _rooms.room_at(_current_cell)
+	if room == null:
+		return
+	for other in get_tree().get_nodes_in_group("guests"):
+		if other == self or other == partner or not other.is_alive():
+			continue
+		var other_room := _rooms.room_at(other.current_cell())
+		if other_room != null and other_room.id == room.id:
+			other._add_satisfaction(-2.0, "personality", "Witnessed a brawl")
+
+
+## Shared-service passive: +1 both ways with everyone else using
+## the same facility anchor (same sabacc/large table etc), capped
+## +1/day/pair. Shared service only, not same room.
+func note_shared_service(anchor: Vector2i) -> void:
+	if not opinion_eligible() or anchor == NONE_CELL:
+		return
+	for group in ["guests", "staff", "traders"]:
+		for other in get_tree().get_nodes_in_group(group):
+			if other == self or not other.opinion_eligible() or not other.is_alive():
+				continue
+			if other._target_cell != anchor or other._use_need.is_empty():
+				continue
+			add_opinion_daily("shared", agent_id(), other.agent_id(), 1)
+			add_opinion_daily("shared", other.agent_id(), agent_id(), 1)
+
+
+## Raider fight alongside: +3 both ways with other opinion agents
+## currently fighting raiders in this room, once per day per pair.
+func note_raider_bond() -> void:
+	if not opinion_eligible():
+		return
+	var room := _rooms.room_at(_current_cell)
+	if room == null:
+		return
+	for group in ["guests", "staff", "traders"]:
+		for other in get_tree().get_nodes_in_group(group):
+			if other == self or not other.opinion_eligible() or not other.is_alive():
+				continue
+			if not other.is_fighting_raider():
+				continue
+			var other_room := _rooms.room_at(other.current_cell())
+			if other_room == null or other_room.id != room.id:
+				continue
+			add_opinion_daily("raid", agent_id(), other.agent_id(), 3)
+			add_opinion_daily("raid", other.agent_id(), agent_id(), 3)
+
+
+func is_fighting_raider() -> bool:
+	return false
+
 
 
 ## True when this agent can path through cell `c` for navigation.
@@ -1316,7 +1576,7 @@ func _working_trashcan_in_room(cell: Vector2i) -> Vector2i:
 ## any mess sits in the room the dedicated bonus is suspended.
 ## Before the mess lands, the room's trashcan gets its one
 ## prevention roll (see TRASHCAN_PREVENT_CHANCE).
-func _leave_mess() -> void:
+func _leave_mess(from_slob: bool = false) -> void:
 	# duplicate() returns an untyped Array, so the loop variable
 	# would be Variant and `var c := _current_cell + d` could not
 	# infer a type. Typing the array keeps d a Vector2i.
@@ -1337,6 +1597,8 @@ func _leave_mess() -> void:
 			_grid.add_wear(can)
 			return
 		_grid.add_mess(c)
+		if from_slob:
+			_note_slob_mess(c)
 		return
 
 
@@ -1504,6 +1766,7 @@ func _chat_good_chance(partner: Agent) -> float:
 	elif angry_me or angry_them:
 		chance = 0.25
 	chance += _chat_outcome_bonus() + partner._chat_outcome_bonus()
+	chance += float(opinion_of(partner) + partner.opinion_of(self)) * 0.5 * OPINION_CHAT_ODDS_PER_POINT
 	var room := _rooms.room_at(_current_cell)
 	if room != null:
 		if room.quality_tier > 0:
@@ -1581,10 +1844,13 @@ func _chat_still_close(partner: Agent) -> bool:
 
 func _try_start_chat() -> void:
 	var my_room := _rooms.room_at(_current_cell)
-	if my_room == null or my_room.is_airlock or my_room.is_cargo_dock or my_room.is_eva_airlock:
+	if my_room == null or my_room.is_airlock or my_room.is_eva_airlock:
 		return
+	# Cargo dock chats only with the trader (their shop floor);
+	# guest/staff pairs still do not chat in the dock.
+	var dock_chat_ok: bool = _chat_kind() == "trader"
 	var candidates: Array = []
-	for group in ["guests", "staff"]:
+	for group in ["guests", "staff", "traders"]:
 		for other in get_tree().get_nodes_in_group(group):
 			if other == self or other._chat_partner != null:
 				continue
@@ -1601,6 +1867,8 @@ func _try_start_chat() -> void:
 				continue
 			var other_room := _rooms.room_at(other._current_cell)
 			if other_room == null or other_room.id != my_room.id:
+				continue
+			if my_room.is_cargo_dock and not dock_chat_ok and other._chat_kind() != "trader":
 				continue
 			candidates.append([dist, other])
 	if candidates.is_empty():
@@ -1688,6 +1956,16 @@ func _finish_chat() -> void:
 			glyph = "angry"
 	_apply_chat_outcome(good, glyph)
 	partner._apply_chat_outcome(good, glyph)
+	var opinion_delta: int = OPINION_CHAT_GOOD if good else OPINION_CHAT_BAD
+	add_opinion_toward(partner, opinion_delta)
+	partner.add_opinion_toward(self, opinion_delta)
+	if not good and mini(opinion_of(partner), partner.opinion_of(self)) <= -6 and randf() < OPINION_INSULT_CHANCE:
+		# Insult escalation: a bad chat at Dislike or below can
+		# turn personal. Extra opinion hit both ways, angry glyph.
+		add_opinion_toward(partner, OPINION_INSULT_EXTRA)
+		partner.add_opinion_toward(self, OPINION_INSULT_EXTRA)
+		glyph = "angry"
+		say("Enough!")
 	for agent in [self, partner]:
 		agent._chat_outcome_glyph = glyph
 		agent._chat_outcome_timer = CHAT_OUTCOME_TIME
@@ -1818,3 +2096,19 @@ func using_machine() -> int:
 ## count agents already on their way to a game table.
 func target_cell() -> Vector2i:
 	return _target_cell
+
+
+## Slob mess landed: opinion agents in the room lose -1 toward
+## the slob, once per day per pair (a mess every 30s would
+## otherwise crater a relationship in one shift).
+func _note_slob_mess(cell: Vector2i) -> void:
+	var room := _rooms.room_at(cell)
+	if room == null:
+		return
+	for group in ["guests", "staff", "traders"]:
+		for other in get_tree().get_nodes_in_group(group):
+			if other == self or not other.opinion_eligible() or not other.is_alive():
+				continue
+			var other_room := _rooms.room_at(other.current_cell())
+			if other_room != null and other_room.id == room.id:
+				add_opinion_daily("slob", other.agent_id(), agent_id(), -1)

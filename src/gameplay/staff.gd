@@ -1329,6 +1329,7 @@ func _tick_tantrum(delta: float) -> void:
 		if _smash_timer <= 0.0:
 			var label := _machine_label(_grid.get_machine(_tantrum_target))
 			if _grid.break_machine(_tantrum_target):
+				_tantrum_smashed["%d,%d" % [_tantrum_target.x, _tantrum_target.y]] = agent_id()
 				need_warning.emit(self, "broke the %s in a tantrum" % label)
 			_tantrum_next_target()
 		return
@@ -2261,6 +2262,7 @@ func _tick_using(delta: float) -> void:
 			thought = "Paid %dcr for %s" % [price, _need_label(_use_need)]
 		else:
 			thought = "Feeling better"
+		note_shared_service(_target_cell)
 		_grid.add_wear(_target_cell)
 		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
 			_leave_mess()
@@ -2917,6 +2919,12 @@ func _finish_work() -> void:
 	var cell: Vector2i = job["cell"]
 	if job["kind"] == "repair":
 		_grid.repair(cell)
+		var smashed_key := "%d,%d" % [cell.x, cell.y]
+		if _tantrum_smashed.has(smashed_key):
+			var thrower_id := int(_tantrum_smashed[smashed_key])
+			_tantrum_smashed.erase(smashed_key)
+			if opinion_eligible():
+				add_opinion_ids(agent_id(), thrower_id, -2)
 	elif job["kind"] == "fix":
 		# A door or wall repair: rebuild the door (5cr) or repair
 		# the wall (2cr). The cost is charged by Main from the job
@@ -3561,6 +3569,7 @@ func _tick_fighting(delta: float) -> void:
 	# staff member is: wait, it will be in a room again in a
 	# moment. Re-pathing to a vent tile would fail (staff cannot
 	# walk through a vent), so do not chase it there.
+	note_raider_bond()
 	var my_room := _rooms.room_at(_current_cell)
 	var raider_room := _rooms.room_at(ft.current_cell())
 	if raider_room == null or my_room == null:
@@ -3850,6 +3859,27 @@ func quit() -> void:
 # work and facility use; excluded are sleep/treatment/hygiene,
 # fighting/hunting/brawling, tantrum, collapse, floor sleep,
 # EVA/suited, departing and shutdown.
+
+func opinion_eligible() -> bool:
+	return not is_bot and not is_for_sale and is_alive()
+
+
+func is_brawler() -> bool:
+	return _trait == Trait.BRAWLER
+
+
+func is_fighting_raider() -> bool:
+	return state == State.FIGHTING and _fight_raider != null and is_instance_valid(_fight_raider)
+
+
+func apply_brawl_reward() -> void:
+	if is_brawler():
+		recreation = minf(100.0, recreation + 15.0)
+		thought = "Good bout!"
+	else:
+		recreation = maxf(0.0, recreation - 3.0)
+		thought = "That hurt..."
+
 
 func _chat_kind() -> String:
 	return "staff"
@@ -4189,7 +4219,7 @@ func _tick_idle(delta: float) -> void:
 		if _need_retry_timer <= 0.0 and not try_meet_need("free"):
 			_need_retry_timer = 2.0
 	else:
-		if _try_start_brawl():
+		if _try_start_brawl(delta):
 			return
 		# Nothing to do: wash up sometimes, then pet a cat in
 		# this room, if one is free.
@@ -4215,7 +4245,7 @@ func _tick_personalities(delta: float) -> void:
 		if _slob_timer <= 0.0:
 			_slob_timer = SLOB_MESS_INTERVAL
 			if _rooms.room_at(_current_cell) != null:
-				_leave_mess()
+				_leave_mess(true)
 	if _trait == Trait.HEALER:
 		_healer_timer -= delta
 		if _healer_timer <= 0.0:
@@ -4232,7 +4262,10 @@ func _tick_personalities(delta: float) -> void:
 							continue
 						var other_room := _rooms.room_at(other.current_cell())
 						if other_room != null and other_room.id == my_room.id:
-							other.health = minf(100.0, other.health + HEALER_RATE * 0.5)
+							var before: float = other.health
+						other.health = minf(100.0, other.health + HEALER_RATE * 0.5)
+						if other.health > before:
+							add_opinion_daily("heal", other.agent_id(), agent_id(), 2)
 
 
 func _tick_floor_sleep(delta: float) -> void:
@@ -4248,55 +4281,60 @@ func _tick_floor_sleep(delta: float) -> void:
 		status_changed.emit()
 
 
-func _try_start_brawl() -> bool:
-	if is_bot or _trait != Trait.BRAWLER or health <= 50.0 or state != State.IDLE:
+func _try_start_brawl(delta: float) -> bool:
+	# Opinion brawls (Matt, 2026-12-23): Free-block idle only for
+	# staff (existing bout scope), encounter roll every 2s, 25%
+	# trigger, gates by pairing, 60s pair cooldown.
+	if is_bot or is_for_sale or state != State.IDLE or health <= brawl_stop_health():
+		return false
+	_opinion_brawl_timer -= delta
+	if _opinion_brawl_timer > 0.0:
+		return false
+	_opinion_brawl_timer = 2.0
+	if randf() >= BRAWL_TRIGGER_CHANCE:
 		return false
 	var my_room := _rooms.room_at(_current_cell)
 	if my_room == null or my_room.is_airlock:
 		return false
-	for other in get_tree().get_nodes_in_group("staff"):
-		if other == self or other.is_bot or not other.is_alive() or other._trait != Trait.BRAWLER or other.health <= 50.0:
-			continue
-		if other.state != State.IDLE and not (other.state == State.BRAWLING and other._brawl_target == self):
-			continue
-		var r := _rooms.room_at(other.current_cell())
-		if r != null and r.id == my_room.id:
-			_brawl_target = other
-			_brawl_timer = 0.0
-			_melee_repath_timer = 0.0
-			_melee_target_cell = NONE_CELL
-			_path.clear()
-			state = State.BRAWLING
-			thought = "Brawling!"
-			say("Let's fight!")
-			status_changed.emit()
-			return true
-	for other in get_tree().get_nodes_in_group("guests"):
-		if not other.is_alive() or not other.has_trait(Guest.Trait.BRAWLER) or other.health <= 50.0:
-			continue
-		if other.state != Guest.State.IDLE and other.state != Guest.State.WANDER and other.state != Guest.State.FIGHTING:
-			continue
-		var r2 := _rooms.room_at(other.current_cell())
-		if r2 != null and r2.id == my_room.id:
-			_brawl_target = other
-			_brawl_timer = 0.0
-			_melee_repath_timer = 0.0
-			_melee_target_cell = NONE_CELL
-			_path.clear()
-			state = State.BRAWLING
-			thought = "Brawling!"
-			say("Let's fight!")
-			status_changed.emit()
-			return true
-	return false
+	var candidates: Array = []
+	for group in ["staff", "guests"]:
+		for other in get_tree().get_nodes_in_group(group):
+			if other == self or not other.opinion_eligible() or not other.is_alive():
+				continue
+			if other.health <= other.brawl_stop_health():
+				continue
+			if other is Staff and other.state != State.IDLE and not (other.state == State.BRAWLING and other._brawl_target == self):
+				continue
+			if other is Guest and other.state != Guest.State.IDLE and other.state != Guest.State.WANDER and other.state != Guest.State.FIGHTING:
+				continue
+			if not brawl_gate_open(other) or not brawl_pair_ready(agent_id(), other.agent_id()):
+				continue
+			var r := _rooms.room_at(other.current_cell())
+			if r != null and r.id == my_room.id:
+				candidates.append(other)
+	if candidates.is_empty():
+		return false
+	candidates.shuffle()
+	_brawl_target = candidates[0]
+	_brawl_timer = 0.0
+	_melee_repath_timer = 0.0
+	_melee_target_cell = NONE_CELL
+	_path.clear()
+	state = State.BRAWLING
+	thought = "Brawling!"
+	say("Let's fight!")
+	note_brawl_started(agent_id(), _brawl_target.agent_id())
+	note_brawl_witnesses(_brawl_target)
+	status_changed.emit()
+	return true
 
 
 func _end_brawl(reward: bool) -> void:
+	var target = _brawl_target
 	_brawl_target = null
 	_path.clear()
-	if reward:
-		recreation = minf(100.0, recreation + 15.0)
-		thought = "Good bout!"
+	if reward and target != null and is_instance_valid(target):
+		finish_brawl_outcome(target)
 	state = State.IDLE
 	status_changed.emit()
 
@@ -4306,7 +4344,7 @@ func _tick_brawling(delta: float) -> void:
 	if target == null or not is_instance_valid(target) or not target.is_alive():
 		_end_brawl(false)
 		return
-	if health <= 50.0 or target.health <= 50.0:
+	if health <= brawl_stop_health() or target.health <= target.brawl_stop_health():
 		_end_brawl(true)
 		return
 	# Same guards as the guest bout tick: partner must still be
