@@ -95,11 +95,12 @@ const ICON_SPEED_3 := preload("res://assets/icons/speed_3.png")
 # outgrows these (six-digit credits), so nothing
 # clips — the cluster just widens into the empty
 # middle for as long as that value shows.
-const FIRST_BOX_W := 372
+const FIRST_BOX_W := 300
 # Equal grid columns inside it (Matt, 2026-12-24):
-# margins 20 + 3 x 112 + 2 x 8 separation = 372.
-const FIRST_BOX_COL_W := 112
-const FIRST_BOX_COL_SEP := 8
+# margins 16 + 3 x 92 + 2 x 4 separation = 300.
+const FIRST_BOX_COL_W := 92
+const FIRST_BOX_COL_SEP := 4
+const FIRST_BOX_MARGIN := 8
 const SECOND_BOX_W := 300
 const MENU_W := 112
 const MENU_H := 52
@@ -504,10 +505,12 @@ func _build_bar() -> void:
 	# against the shuttle row's 1), so the three row
 	# bands stay even with the second box and chips.
 	var first := _box(groups, FIRST_BOX_W)
+	first.add_theme_constant_override("margin_left", FIRST_BOX_MARGIN)
+	first.add_theme_constant_override("margin_right", FIRST_BOX_MARGIN)
 	var first_rows := _column(first)
 	# Equal-width grid (Matt, 2026-12-24): content-width
 	# columns left Rep/Power/Credits unevenly spaced.
-	# Three fixed 112px columns, rows aligned:
+	# Three fixed 92px columns, rows aligned:
 	#   Time       Speed     (blank)
 	#   Rep        Power     Credits
 	#   Shuttle (full width, below the grid)
@@ -519,7 +522,9 @@ func _build_bar() -> void:
 	first_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	first_cols.size_flags_stretch_ratio = 2.0
 	first_rows.add_child(first_cols)
-	_time_value = _icon_pair(first_cols, ICON_TIME, "Time", false, FIRST_BOX_COL_W)
+	# 12pt so "Day 1: 8AM" fits the 92px cell (icon 16
+	# + sep 4 + ~69px text); two-digit days will clip.
+	_time_value = _icon_pair(first_cols, ICON_TIME, "Time", false, FIRST_BOX_COL_W, 12)
 	# No avg-satisfaction row (Matt, 2026-12-20): it is
 	# the second line of the reputation icon's tooltip,
 	# filled live in refresh(); keep_icon stores the
@@ -1172,7 +1177,7 @@ func _pair(parent: Container, label_text: String,
 ## keep_icon stores the rect in _rep_icon (reputation
 ## only) so refresh() can rewrite its live tooltip.
 func _icon_pair(parent: Container, icon: Texture2D, tooltip: String,
-		keep_icon: bool = false, cell_width: int = 0) -> Label:
+		keep_icon: bool = false, cell_width: int = 0, font_size: int = 15) -> Label:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 4 if cell_width > 0 else 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1194,7 +1199,7 @@ func _icon_pair(parent: Container, icon: Texture2D, tooltip: String,
 	if keep_icon:
 		_rep_icon = rect
 	row.add_child(rect)
-	var value := _label(row, "--", 15, VALUE_COLOR)
+	var value := _label(row, "--", font_size, VALUE_COLOR)
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	if cell_width > 0:
 		value.clip_text = true
