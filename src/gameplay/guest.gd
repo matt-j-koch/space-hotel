@@ -70,7 +70,9 @@ signal shot_fired(from_pos: Vector2, to_pos: Vector2)
 ## a holovision set 30/38/45/60cr, sabacc 20/25/30/40cr, holo-chess
 ## is free, a telescope 5/6/8/10cr. The price is locked when a use
 ## starts, so a tier change mid-use (mess appearing or being
-## cleaned) does not change what the guest pays.
+## cleaned) does not change what the guest pays. The room bonus
+## locks at use start the same way (Matt, 2026-12-24) and is
+## applied on completion.
 ## A guest arrives with 60-150cr. A bed is paid at check-in, when
 ## the sleep starts (Matt, 2026-12-14 — hotels charge upfront, and
 ## the station cannot wait 6-8 game hours for the money); every
@@ -456,6 +458,7 @@ var _combat_timer := 0.0
 var _combat_target = null
 var _combat_melee := false
 var _use_stolen := false
+var _use_room_bonus_locked: Dictionary = {"amount": 0.0, "suffix": "", "label": ""}  # room bonus/malus calculated when the use starts (room as the guest found it), applied on completion alongside the locked price (Matt, 2026-12-24); aborted uses never apply it
 var _group_id := 0  # 0 means travelling alone; set by the shuttle for the first pair off it
 var _group_partner: Guest = null  # the other half of the pair, if any
 var _pet_cat: Cat = null  # the cat this guest is petting, if any
@@ -1327,7 +1330,10 @@ func _purpose_matches_combo(room: RoomMap.Room) -> bool:
 ## SATISFACTION_MULTI_PURPOSE_MALUS with the thought naming the
 ## missing dedicated space; need-based labelling means that
 ## now happens in multi-purpose rooms, but the path stays
-## general. Mess suspends either bonus, as it always has; the
+## general. Mess suspends either bonus, judged when the use
+## starts (Matt, 2026-12-24): mess appearing mid-use does not
+## revoke a bonus the guest sat down to, and cleaning mid-use
+## does not grant one. The
 ## malus is about dedication, not cleanliness, so mess does
 ## not change it. Treatment and hygiene earn no room bonus
 ## and pay no malus.
@@ -2794,6 +2800,7 @@ func _start_using() -> void:
 	if _use_need.is_empty():
 		_hygiene_timer = SHOWER_USE_TIME if _use_machine == StationGrid.Machine.SHOWER else TOILET_USE_TIME
 		_use_price = 0
+		_use_room_bonus_locked = {"amount": 0.0, "suffix": "", "label": ""}  # hygiene earns no room bonus
 		thought = "Taking a shower..." if _use_machine == StationGrid.Machine.SHOWER else "Using the toilet..."
 		state = State.USING
 		_path.clear()
@@ -2905,6 +2912,11 @@ func _start_using() -> void:
 	# This use restores a fixed amount of its need, not a full
 	# refill: the fill comes from the machine/meal/drink, and the
 	# use completes when the need reaches the target.
+	# Lock the room bonus now, with the price: the room as the
+	# guest found it decides (Matt, 2026-12-24). Applied on
+	# completion in _tick_using / finish_game; an aborted use
+	# never applies it. Games lock here too, at seating.
+	_use_room_bonus_locked = _use_room_bonus(_target_cell, _use_machine, _use_need)
 	_use_fill = _fill_for_use()
 	_use_target = minf(100.0, _need_value(_use_need) + _use_fill)
 	status_changed.emit()
@@ -3016,9 +3028,10 @@ func _tick_using(delta: float) -> void:
 				credits -= price
 				spent += price
 			# Satisfaction for a completed use: +12, plus the
-			# room bonus (see _use_room_bonus): a dedicated pure
-			# room pays by tier, a combo room pays only a guest
-			# it targets, a multi-purpose room costs 5, and mess
+			# room bonus locked at use start (see
+			# _use_room_bonus_locked): a dedicated pure room pays
+			# by tier, a combo room pays only a guest it targets,
+			# a multi-purpose room costs 5, and mess at seating
 			# suspends either bonus. For a meal, the base gain
 			# is the meal's own satisfaction, not the generic
 			# +12: a kitchen meal satisfies more than a vending
@@ -3051,7 +3064,7 @@ func _tick_using(delta: float) -> void:
 			# Drinks are recreation, not meals, and never double.
 			if _use_need == "hunger" and not _meal_kind.is_empty() and _rooms != null and _rooms.has_renowned("Dining"):
 				gain *= 2.0
-			var room_bonus := _use_room_bonus(_target_cell, _use_machine, _use_need)
+			var room_bonus: Dictionary = _use_room_bonus_locked  # locked at use start, not resampled
 			var components: Array = [{"label": _use_sat_label(), "amount": gain}]
 			if not is_zero_approx(float(room_bonus["amount"])):
 				components.append({"label": String(room_bonus["label"]), "amount": float(room_bonus["amount"])})
@@ -3154,7 +3167,7 @@ func finish_game() -> void:
 			credits -= price
 			spent += price
 		var gain := _satisfaction_for_machine(machine)
-		var room_bonus := _use_room_bonus(anchor, machine, "recreation")
+		var room_bonus: Dictionary = _use_room_bonus_locked  # locked at seating, not resampled
 		var components: Array = [{"label": _use_sat_label(), "amount": gain}]
 		if not is_zero_approx(float(room_bonus["amount"])):
 			components.append({"label": String(room_bonus["label"]), "amount": float(room_bonus["amount"])})

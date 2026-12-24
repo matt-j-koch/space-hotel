@@ -145,7 +145,7 @@ Every labelled room has a tier: Modest, Comfortable, Top-end, Renowned. Higher t
 
 A Renowned buff helps the whole station, not just its room, for as long as the room stays Renowned. A second Renowned room of the same type adds nothing. The buffs are worth planning around: a Renowned Dining room makes meals twice as satisfying, a Renowned Bar halves everything the trader sells, a Renowned Greenhouse makes kitchen meals free to prepare, and a Renowned Medbay halves the damage staff and guests take. Kitchen meals otherwise cost the station ingredients to prepare, so a meal's price is not all profit.
 
-Mess matters. Meals leave mess behind, and a messy room loses its tier bonus until staff clean it. A trashcan in the room prevents some messes; when it fills, staff empty it as a repair job. Machines wear out with use and stop working until repaired — furniture does not.
+Mess matters. Meals leave mess behind, and a guest who sits down in a messy room gets no tier bonus for that use until staff clean it. A trashcan in the room prevents about half of messes; when it fills, staff empty it as a repair job. Machines wear out with use and stop working until repaired — furniture does not.
 
 Staff doors keep guests out. A room guests cannot reach without crossing a staff door is a staff room: crew bunks and rec consoles only work there, and guests never wander in. Put your generator, life support and crew quarters behind staff doors. Guests also dislike sharing a room with staff who are using it, so a crew area of their own pays for itself.
 

@@ -1695,13 +1695,14 @@ func _close_my_doors_except(keep: Vector2i) -> void:
 			_grid.set_door_open(c, false)
 
 
-## Trashcan mess prevention (Matt, 2026-12-16): a mess that
+## Trashcan mess prevention (Matt, 2026-12-16; chance raised
+## 1/3 -> 1/2 on 2026-12-24): a mess that
 ## would spawn in a room with a working trashcan is prevented
 ## with this probability. Multiple cans never stack — one roll
 ## per mess however many cans the room holds; the prevented mess
 ## fills ONE can (the first working one found), and at its wear
 ## limit (10) that can is full until staff empty it.
-const TRASHCAN_PREVENT_CHANCE := 1.0 / 3.0
+const TRASHCAN_PREVENT_CHANCE := 1.0 / 2.0
 
 
 ## The first working (not full/worn, not switched off by a
