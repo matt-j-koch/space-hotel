@@ -96,6 +96,7 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	delta /= Engine.time_scale  # backdrop drifts in real time, not game speed
 	for layer in LAYER_COUNTS.size():
 		var speed: float = LAYER_SPEEDS[layer]
 		_drifts[layer] = _drifts[layer] + _drift_dir * DRIFT_SPEED * speed * delta

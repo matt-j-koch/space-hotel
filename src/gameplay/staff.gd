@@ -4398,7 +4398,7 @@ func _tick_brawling(delta: float) -> void:
 		target.take_damage(BRAWLER_DAMAGE, "Beaten to death")
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_tick_shout(delta)
 	_tick_chat(delta)
 	if _grid == null or state == State.DEAD:

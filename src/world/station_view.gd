@@ -1016,7 +1016,7 @@ func _process(delta: float) -> void:
 	if _laser_bolts.is_empty():
 		return
 	for i in range(_laser_bolts.size() - 1, -1, -1):
-		_laser_bolts[i]["ttl"] = float(_laser_bolts[i]["ttl"]) - delta
+		_laser_bolts[i]["ttl"] = float(_laser_bolts[i]["ttl"]) - delta / Engine.time_scale
 		if float(_laser_bolts[i]["ttl"]) <= 0.0:
 			_laser_bolts.remove_at(i)
 	request_redraw()

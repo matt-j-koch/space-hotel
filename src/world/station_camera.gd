@@ -17,6 +17,9 @@ var _dragging := false
 
 
 func _process(delta: float) -> void:
+	# Real-time input: _process delta is scaled by game speed
+	# (Engine.time_scale), camera pan must not triple at 3x.
+	delta /= Engine.time_scale
 	var dir := Vector2.ZERO
 	if HotkeyBindings.is_pressed("pan_left") or Input.is_key_pressed(KEY_LEFT):
 		dir.x -= 1

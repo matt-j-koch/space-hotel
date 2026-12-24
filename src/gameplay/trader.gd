@@ -198,7 +198,7 @@ func status_line() -> String:
 
 # --- Per-frame ---------------------------------------------------------------
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_tick_shout(delta)
 	_tick_chat(delta)
 	if _grid == null or _rooms == null:

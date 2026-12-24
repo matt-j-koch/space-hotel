@@ -126,7 +126,7 @@ func _die() -> void:
 	died.emit(self)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if _grid == null or state == State.DEAD:
 		return
 	var cell := Vector2i(position / TILE_SIZE)

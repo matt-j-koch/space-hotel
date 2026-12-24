@@ -349,8 +349,13 @@ const BRAWL_TRIGGER_CHANCE := 0.25
 const BRAWL_PAIR_COOLDOWN := 60.0
 static var _opinions := {}  # "from_id:to_id" -> int
 static var _opinion_daily := {}  # "kind:from_id:to_id" -> true, cleared at midnight
-static var _brawl_cooldown_until := {}  # "low_id:high_id" -> ticks msec
-static var _brawl_outcome_done := {}  # pair key -> ticks msec of outcome application
+static var _brawl_cooldown_until := {}  # "low_id:high_id" -> game-time seconds
+static var _brawl_outcome_done := {}  # pair key -> game-time seconds of outcome application
+static var _game_time := 0.0  # game seconds, advanced by Main each sim tick (speed-aware; wall clock is not)
+
+
+static func advance_game_time(delta: float) -> void:
+	_game_time += delta
 static var _tantrum_smashed := {}  # "x,y" -> thrower agent_id
 
 
@@ -506,11 +511,11 @@ func brawl_stop_health() -> float:
 
 
 static func brawl_pair_ready(a_id: int, b_id: int) -> bool:
-	return Time.get_ticks_msec() >= int(_brawl_cooldown_until.get(_pair_key(a_id, b_id), 0))
+	return _game_time >= float(_brawl_cooldown_until.get(_pair_key(a_id, b_id), 0.0))
 
 
 static func note_brawl_started(a_id: int, b_id: int) -> void:
-	_brawl_cooldown_until[_pair_key(a_id, b_id)] = Time.get_ticks_msec() + int(BRAWL_PAIR_COOLDOWN * 1000.0)
+	_brawl_cooldown_until[_pair_key(a_id, b_id)] = _game_time + BRAWL_PAIR_COOLDOWN
 
 
 ## Apply a finished bout's outcomes to both sides exactly once
@@ -520,8 +525,8 @@ static func note_brawl_started(a_id: int, b_id: int) -> void:
 ## apply their own satisfaction/recreation via apply_brawl_reward.
 func finish_brawl_outcome(partner: Agent) -> void:
 	var key := _pair_key(agent_id(), partner.agent_id())
-	var now := Time.get_ticks_msec()
-	if now - int(_brawl_outcome_done.get(key, -1000000)) < int(BRAWL_PAIR_COOLDOWN * 1000.0):
+	var now := _game_time
+	if now - float(_brawl_outcome_done.get(key, -1000000.0)) < BRAWL_PAIR_COOLDOWN:
 		return
 	_brawl_outcome_done[key] = now
 	for side in [self, partner]:

@@ -201,6 +201,17 @@ const TRADER_DEPART_TIMEOUT := 10.0  # seconds a dismissed trader has to reach t
 ## so 25s per hour. Day 1 starts at 8AM, so the first day is 16
 ## hours long (8AM -> midnight) and the first midnight lands 400s
 ## after the game starts.
+## Fixed simulation tick (Matt, 2026-12-23): decisions, needs,
+## jobs and timers run in _physics_process at 20 ticks/sec
+## (project.godot physics/common), rendering and input stay
+## per-frame, and physics interpolation smooths agent movement
+## between ticks. Speed controls scale Engine.time_scale, so a
+## tick's delta is speed/20 game-seconds; rates per game-second
+## are unchanged at every speed. max_physics_steps_per_frame
+## caps catch-up after a hitch (spiral-of-death guard): excess
+## time is dropped, the game slows briefly instead of locking.
+const SIM_TICKS_PER_SECOND := 20
+const GAME_SPEEDS: Array[float] = [1.0, 2.0, 3.0]
 const DAY_LENGTH := 600.0
 const HOURS_PER_DAY := 24
 const SECONDS_PER_HOUR := DAY_LENGTH / HOURS_PER_DAY
@@ -369,6 +380,7 @@ var _hud_timer := 0.0
 var _prune_timer := 5.0  # dead guests (corpses) are pruned every few seconds
 var _auto_arrivals := true
 var _paused := false  # spacebar toggles it; while true the whole simulation is frozen (see _toggle_pause)
+var _game_speed := 1.0  # one of GAME_SPEEDS; Engine.time_scale mirrors it (see set_game_speed)
 var _menu_open := false  # pause menu overlay open (Matt, 2026-12-16); opening pauses, closing restores _menu_was_paused
 var _menu_was_paused := false  # pause state before the menu opened, restored on close
 var _arrival_timer := FIRST_ARRIVAL
@@ -584,6 +596,12 @@ func _ready() -> void:
 	# around while paused. Guests and staff are set pausable when
 	# they are created (_create_guest, _add_staff_member).
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# Fixed tick + speed (see SIM_TICKS_PER_SECOND). Set here as
+	# well as in project.godot so a stale project file cannot
+	# silently revert to 60Hz frame-driven simulation.
+	Engine.physics_ticks_per_second = SIM_TICKS_PER_SECOND
+	Engine.max_physics_steps_per_frame = 8
+	Engine.time_scale = _game_speed
 	# Testing window: 1600x900, bigger than Godot's 1152x648 default,
 	# so the HUD no longer crowds the station view. This is a fallback
 	# for when project.godot is not copied over; the project file
@@ -737,7 +755,7 @@ func _ready() -> void:
 	_refresh_hud()
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	# Paused: the whole simulation is frozen. Guests, staff, and
 	# the build view are pausable nodes, so the tree pause stops
 	# them; returning here stops everything else Main drives
@@ -752,6 +770,7 @@ func _process(delta: float) -> void:
 	# at 8AM. It advances here, after the pause guard, so it
 	# freezes with the simulation while paused (see
 	# _advance_clock for the midnight rollover).
+	Agent.advance_game_time(delta)
 	_advance_clock(delta)
 	_atmosphere.update(delta)
 	# Corpses are pruned regularly, not only when a new guest spawns:
@@ -1119,6 +1138,14 @@ func _unhandled_input(event: InputEvent) -> void:
 				return
 			close_latest_selection()
 			return
+		# Speed keys work while paused too: changing speed is a
+		# setting, and the player may want 3x ready on resume.
+		if HotkeyBindings.matches(event, "speed_slower"):
+			_step_game_speed(-1)
+			return
+		if HotkeyBindings.matches(event, "speed_faster"):
+			_step_game_speed(1)
+			return
 		# While paused, Main's own keys mostly do nothing: G/H/F/T/E
 		# would half-work (a shuttle would dock but never update,
 		# a hire would arrive frozen), so they are ignored until
@@ -1156,6 +1183,22 @@ func _toggle_pause() -> void:
 	_paused = not _paused
 	get_tree().paused = _paused
 	_refresh_hud()
+
+
+## Speed controls (Matt, 2026-12-23): 1x/2x/3x via
+## Engine.time_scale. Pause is separate (tree pause), so speed
+## survives pausing and the menu. Only GAME_SPEEDS values stick.
+func set_game_speed(speed: float) -> void:
+	if not GAME_SPEEDS.has(speed):
+		return
+	_game_speed = speed
+	Engine.time_scale = speed
+	_refresh_hud()
+
+
+func _step_game_speed(dir: int) -> void:
+	var idx: int = GAME_SPEEDS.find(_game_speed)
+	set_game_speed(GAME_SPEEDS[clampi(idx + dir, 0, GAME_SPEEDS.size() - 1)])
 
 
 ## Call a shuttle now: dock one at a free airlock, with a random
@@ -4725,6 +4768,8 @@ func get_blueprint_count() -> int:
 	return _grid.blueprint_cells().size()
 func is_paused() -> bool:
 	return _paused
+func get_game_speed() -> float:
+	return _game_speed
 func get_events_enabled() -> bool:
 	return _events_enabled
 

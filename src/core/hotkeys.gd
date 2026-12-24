@@ -34,6 +34,8 @@ const ACTIONS: Dictionary = {
 	"pan_right": [KEY_D, "Pan camera right"],
 	"pan_up": [KEY_W, "Pan camera up"],
 	"pan_down": [KEY_S, "Pan camera down"],
+	"speed_slower": [KEY_MINUS, "Game speed slower (1x/2x/3x)"],
+	"speed_faster": [KEY_EQUAL, "Game speed faster (1x/2x/3x)"],
 }
 
 static var _bindings: Dictionary = {}

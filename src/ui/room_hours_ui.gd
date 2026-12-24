@@ -64,6 +64,7 @@ func bind(main: Node) -> void:
 func _ready() -> void:
 	_timer = Timer.new()
 	_timer.wait_time = 0.25
+	_timer.ignore_time_scale = true  # UI refresh is real-time at any game speed
 	_timer.autostart = true
 	_timer.timeout.connect(refresh)
 	add_child(_timer)

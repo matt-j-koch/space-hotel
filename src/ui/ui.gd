@@ -211,6 +211,7 @@ var _raiders_chip: Label
 var _cats_chip: Label
 var _rats_chip: Label
 var _paused_pill: PanelContainer
+var _speed_buttons: Array[Button] = []  # 1x/2x/3x, index = speed - 1
 var _menu_overlay: ColorRect
 var _menu_panel: PanelContainer
 var _menu_pages: Dictionary = {}  # page name -> VBoxContainer
@@ -254,6 +255,7 @@ func _ready() -> void:
 	_timer = Timer.new()
 	_timer.process_mode = Node.PROCESS_MODE_ALWAYS
 	_timer.wait_time = 0.25
+	_timer.ignore_time_scale = true  # UI refresh is real-time at any game speed
 	_timer.autostart = true
 	_timer.timeout.connect(refresh)
 	add_child(_timer)
@@ -437,6 +439,9 @@ func refresh() -> void:
 	_cats_chip.text = "CATS %d" % _main.get_cat_count()
 	_rats_chip.text = "RATS %d" % _main.get_rat_count()
 	_paused_pill.visible = _main.is_paused()
+	var speed: float = _main.get_game_speed()
+	for i in _speed_buttons.size():
+		_speed_buttons[i].modulate.a = 1.0 if float(i + 1) == speed else 0.45
 	_fit_bar_height()
 
 
@@ -545,6 +550,21 @@ func _build_bar() -> void:
 	_cats_chip = _chip(chips_col_2)
 	_rats_chip = _chip(chips_col_2)
 
+	# Speed controls (Matt, 2026-12-23): 1x/2x/3x buttons right
+	# of the chips, vertically centred in the bar height so the
+	# bar does not grow. Active speed full opacity, others dim.
+	var speed_box := HBoxContainer.new()
+	speed_box.add_theme_constant_override("separation", 4)
+	speed_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	speed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(speed_box)
+	for speed in [1.0, 2.0, 3.0]:
+		var sb := _button(speed_box, "%dx" % int(speed),
+			_on_speed_button.bind(speed))
+		sb.custom_minimum_size = Vector2(44, 36)
+		sb.tooltip_text = "Game speed %dx" % int(speed)
+		_speed_buttons.append(sb)
+
 	# Empty middle (Matt, 2026-12-20): expanding spacer
 	# between the left cluster and Menu/Ledger, the
 	# station showing through clear (no backdrop,
@@ -650,6 +670,12 @@ func _build_bar() -> void:
 func _on_menu_button() -> void:
 	if _main != null:
 		_main.open_menu()
+
+
+func _on_speed_button(speed: float) -> void:
+	if _main != null:
+		_main.set_game_speed(speed)
+	refresh()
 
 
 func show_menu() -> void:
