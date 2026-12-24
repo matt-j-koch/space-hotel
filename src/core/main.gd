@@ -5500,6 +5500,11 @@ func call_shuttle_now() -> void:
 		return
 	_call_shuttle()
 func toggle_pause() -> void:
+	# Same rule as the spacebar: while the menu is open it
+	# owns pause, so the speed control's click-to-resume
+	# cannot unpause behind it.
+	if _menu_open:
+		return
 	_toggle_pause()
 ## Pause menu (Matt, 2026-12-16): opening pauses the game,
 ## closing restores whatever pause state the player had before

@@ -19,8 +19,10 @@ extends CanvasLayer
 ## directly right of the boxes, clear space in
 ## the middle, Menu/Ledger unchanged at the far right.
 ## Paused is
-## a centred pill under the bar; no Pause/Resume button
-## (spacebar does it), no Call shuttle button (G key).
+## a centred pill under the bar plus the pause icon and
+## "Paused" text on the speed control (clicking it resumes
+## at the previous speed; spacebar also toggles), no Call
+## shuttle button (G key).
 ## The two boxes sit at their minimum widths (Matt,
 ## 2026-12-20, superseding stretch-to-fill): box 1 wide
 ## enough for the longest shuttle text (Credits/Power
@@ -65,10 +67,17 @@ const ICON_REPUTATION := preload("res://assets/icons/reputation.png")
 const ICON_POWER := preload("res://assets/icons/power.png")
 const ICON_SHUTTLE := preload("res://assets/icons/shuttle.png")
 # Speed icons (Matt, 2026-12-24): one clickable icon in the
-# first box cycles 1x -> 2x -> 3x; icon shows current speed.
+# first box cycles 1x -> 2x -> 3x, with the speed as text
+# beside it; paused swaps in the pause icon and "Paused"
+# text, and clicking then resumes at the previous speed
+# instead of cycling.
 const ICON_SPEED_1 := preload("res://assets/icons/speed_1.png")
 const ICON_SPEED_2 := preload("res://assets/icons/speed_2.png")
 const ICON_SPEED_3 := preload("res://assets/icons/speed_3.png")
+const ICON_SPEED_PAUSE := preload("res://assets/icons/speed_pause.png")
+# Fixed width so 1x/2x/3x/Paused never shift Time or the
+# box: icon 16 + sep + "Paused" at 15pt + button padding.
+const SPEED_BUTTON_W := 88
 # Condensed top UI (Matt, 2026-12-20): no box titles, two
 # boxes. First box: Time/Reputation beside Credits/Power
 # (icon rows, both columns content width), Shuttles row
@@ -228,7 +237,7 @@ var _raiders_chip: Label
 var _cats_chip: Label
 var _rats_chip: Label
 var _paused_pill: PanelContainer
-var _speed_button: Button  # cycling speed icon, first box
+var _speed_button: Button  # speed icon + text, first box; pause icon while paused
 var _menu_overlay: ColorRect
 var _menu_panel: PanelContainer
 var _menu_pages: Dictionary = {}  # page name -> VBoxContainer
@@ -455,10 +464,19 @@ func refresh() -> void:
 		"font_color", BAD_COLOR if raiders > 0 else VALUE_COLOR)
 	_cats_chip.text = "CATS %d" % _main.get_cat_count()
 	_rats_chip.text = "RATS %d" % _main.get_rat_count()
-	_paused_pill.visible = _main.is_paused()
+	var paused: bool = _main.is_paused()
+	_paused_pill.visible = paused
 	var speed: float = _main.get_game_speed()
-	_speed_button.icon = _speed_icon(int(speed))
-	_speed_button.tooltip_text = "Game speed: %dx (click to cycle)" % int(speed)
+	if paused:
+		_speed_button.icon = ICON_SPEED_PAUSE
+		_speed_button.text = "Paused"
+		_speed_button.tooltip_text = \
+			"Paused (click to resume at %dx)" % int(speed)
+	else:
+		_speed_button.icon = _speed_icon(int(speed))
+		_speed_button.text = "%dx" % int(speed)
+		_speed_button.tooltip_text = \
+			"Game speed: %dx (click to cycle)" % int(speed)
 	_fit_bar_height()
 
 
@@ -521,10 +539,13 @@ func _build_bar() -> void:
 	# Time keeps its own width; Speed sits beside it
 	# rather than being pushed to the right edge.
 	_time_value.get_parent().size_flags_horizontal = Control.SIZE_FILL
-	_speed_button = _button(first_row1, "", _on_speed_cycle)
+	_speed_button = _button(first_row1, "1x", _on_speed_cycle)
 	_speed_button.flat = true
 	_speed_button.icon = ICON_SPEED_1
-	_speed_button.custom_minimum_size = Vector2(28, 24)
+	_speed_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_speed_button.add_theme_font_size_override("font_size", 15)
+	_speed_button.add_theme_color_override("font_color", VALUE_COLOR)
+	_speed_button.custom_minimum_size = Vector2(SPEED_BUTTON_W, 24)
 	_speed_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_speed_button.tooltip_text = "Game speed: 1x (click to cycle)"
 	# No avg-satisfaction row (Matt, 2026-12-20): it is
@@ -683,13 +704,22 @@ func _on_menu_button() -> void:
 		_main.open_menu()
 
 
-## Speed icon click cycles 1x -> 2x -> 3x -> 1x (Matt,
-## 2026-12-24). Hotkeys -/= still set speed directly;
-## refresh() repaints icon + tooltip either way.
+## Speed icon click cycles 1x -> 2x -> 3x -> 1x while
+## running (Matt, 2026-12-24); while paused it resumes at
+## the previous speed instead — pause is separate from
+## speed in Main, so toggling pause restores it exactly.
+## Spacebar toggles pause the same way. Hotkeys -/= set
+## the stored speed directly, including while paused
+## (staying paused; the resume tooltip and the text on
+## resume show the new speed). refresh() repaints icon,
+## text and tooltip either way.
 func _on_speed_cycle() -> void:
 	if _main != null:
-		var speed: float = _main.get_game_speed()
-		_main.set_game_speed(float(int(speed) % 3 + 1))
+		if _main.is_paused():
+			_main.toggle_pause()
+		else:
+			var speed: float = _main.get_game_speed()
+			_main.set_game_speed(float(int(speed) % 3 + 1))
 	refresh()
 
 
