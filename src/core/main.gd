@@ -658,6 +658,7 @@ func _ready() -> void:
 	# overlay work while paused — pause-and-plan.
 	_view.process_mode = Node.PROCESS_MODE_ALWAYS
 	_view.setup(_grid, _rooms, Callable(self, "_try_spend"), Callable(self, "_refund_credits"), _shuttles, _power)
+	Agent.fixture_brightness_source = Callable(_view, "fixture_brightness_at")  # darkness effects (Matt, 2026-12-23)
 	# Licence locks: most machines start locked until a trader
 	# sells their tier licence (see TIER_PRICES). The view
 	# refuses locked tools and the Building tab greys them out.
@@ -2039,7 +2040,7 @@ func _create_raider(cell: Vector2i, weapon: int, wall: Vector2i = NONE_CELL, ent
 	var raider := Raider.new()
 	add_child(raider)
 	raider.process_mode = Node.PROCESS_MODE_PAUSABLE  # frozen while the game is paused
-	raider.setup(_grid, _rooms)
+	raider.setup(_grid, _rooms, Callable(_view, "fixture_brightness_at") if _view != null else Callable())
 	raider.agent_name = _unique_name(true)
 	raider.spawn_at(cell, weapon, wall, entry)
 	raider.died.connect(_on_raider_died)
@@ -4915,7 +4916,7 @@ func get_people() -> Array:
 			# ignores both fields.
 			"meal_tier": member.meal_tier(),
 			"meal_tier_label": member.meal_tier_label(),
-			"work_mult": member.need_work_multiplier(),
+			"work_mult": member.combined_work_multiplier(),
 		})
 	for i in _raiders.size():
 		var raider: Raider = _raiders[i]

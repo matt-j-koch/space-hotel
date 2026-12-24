@@ -481,7 +481,12 @@ func _close_my_doors() -> void:
 
 ## Half speed in the heavy rig, everywhere (EVA step 2).
 func _move_speed() -> float:
-	return SPEED * SUITED_SPEED_FACTOR if _suited else SPEED
+	# Suited (headlamp) and bots (own lights) ignore darkness.
+	if _suited:
+		return SPEED * SUITED_SPEED_FACTOR
+	if is_bot:
+		return SPEED
+	return super._move_speed()
 
 
 ## Staff nav walkability (EVA step 2): the usual staff set (floor,
@@ -657,9 +662,15 @@ func _work_time(kind: String, cell: Vector2i = NONE_CELL) -> float:
 			time *= 0.7
 		Trait.SLACKER:
 			time *= 1.3
-	# Need curve last: lowest need scales the whole job, stacking
-	# with skill and trait (Matt, 2026-12-15).
-	return time * need_work_multiplier()
+	# Need curve, stacking with skill and trait (Matt, 2026-12-15),
+	# then darkness (Matt, 2026-12-23): work jobs only — _work_time
+	# is never called for sleep/eat/entertainment/fight/hunt, and
+	# bots returned above (own lights). Sampled at work start,
+	# at the worker's cell.
+	var dark := 1.0
+	if kind in ["repair", "fix", "clean", "cook", "bartend", "build"]:
+		dark = dark_work_multiplier_for(fixture_brightness())
+	return time * need_work_multiplier() * dark
 
 
 ## The skill a job kind uses, or -1 when the kind has no skill
@@ -739,6 +750,14 @@ func need_work_multiplier() -> float:
 	if is_bot:
 		return 1.0
 	return need_multiplier_for(lowest_need())
+
+
+## Combined job-time multiplier right now (need curve x darkness
+## at the current cell), for the inspector. Bots read 1.0.
+func combined_work_multiplier() -> float:
+	if is_bot:
+		return 1.0
+	return need_work_multiplier() * dark_work_multiplier_for(fixture_brightness())
 
 
 ## Preferred meal tier (MealTier): Main copies the station
@@ -3668,8 +3687,8 @@ func _shoot() -> void:
 		target_alive = _hunt_rat.is_alive()
 	if not target_alive:
 		return
-	var chance := HIT_BASE + float(skill_level(Skill.COMBAT) - SKILL_BASE) * HIT_PER_LEVEL
-	var hit := randf() < clampf(chance, 0.0, 1.0)
+	var chance := HIT_BASE + float(skill_level(Skill.COMBAT) - SKILL_BASE) * HIT_PER_LEVEL - dark_hit_penalty()
+	var hit := randf() < clampf(chance, 0.05, 0.95)
 	var bolt_to := target_pos if hit else _miss_endpoint(target_pos)
 	shot_fired.emit(position, bolt_to)
 	if not hit:
@@ -4751,3 +4770,7 @@ func _name_label_text() -> String:
 	if is_bot:
 		return agent_name
 	return super._name_label_text()
+
+
+
+

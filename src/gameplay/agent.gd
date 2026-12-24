@@ -51,6 +51,49 @@ const SHOUT_COOLDOWN := 12.0  # seconds before the same agent may repeat the sam
 const RAIDERS_SHOUT_CAP := 2  # at most this many agents shout "Raiders!" at once, station-wide, so the crew does not chorus it
 const NAME_LABEL_FONT_SIZE := 11  # first-name label under the sprite (Matt, 2026-12-23); world-space like the room labels, so it scales with zoom
 const NAME_LABEL_BASELINE_Y := 26.0  # baseline below agent centre: sprite bottom is +16, so the text sits just under the feet
+## Darkness effects (Matt, 2026-12-23): fixture brightness at the
+## agent's cell (machine glow excluded, same source as the guest
+## dark-room malus) slows work, movement and shooting. Curves
+## are static so Raider (not an Agent) shares them.
+const DARK_WORK_FULL := 0.5  # brightness at/above which work is unpenalised
+const DARK_WORK_AT_THRESHOLD := 1.25  # job-time multiplier at the 0.15 dark threshold
+const DARK_WORK_AT_ZERO := 1.6  # job-time multiplier in pitch black
+const DARK_MOVE_FULL := 0.3  # brightness at/above which movement is unpenalised
+const DARK_MOVE_AT_ZERO := 0.7  # speed multiplier in pitch black
+const DARK_HIT_AT_THRESHOLD := 0.15  # hit-chance penalty at the 0.15 dark threshold
+const DARK_HIT_AT_ZERO := 0.25  # hit-chance penalty in pitch black
+static var fixture_brightness_source: Callable  # StationView.fixture_brightness_at, set by Main; invalid means lit (no penalties)
+
+static func dark_work_multiplier_for(brightness: float) -> float:
+	if brightness >= DARK_WORK_FULL:
+		return 1.0
+	if brightness >= StationGrid.DARK_BRIGHTNESS_THRESHOLD:
+		var t: float = (DARK_WORK_FULL - brightness) / (DARK_WORK_FULL - StationGrid.DARK_BRIGHTNESS_THRESHOLD)
+		return lerpf(1.0, DARK_WORK_AT_THRESHOLD, t)
+	var t2: float = clampf(brightness / StationGrid.DARK_BRIGHTNESS_THRESHOLD, 0.0, 1.0)
+	return lerpf(DARK_WORK_AT_ZERO, DARK_WORK_AT_THRESHOLD, t2)
+
+static func dark_move_multiplier_for(brightness: float) -> float:
+	if brightness >= DARK_MOVE_FULL:
+		return 1.0
+	var t: float = clampf(brightness / DARK_MOVE_FULL, 0.0, 1.0)
+	return lerpf(DARK_MOVE_AT_ZERO, 1.0, t)
+
+static func dark_hit_penalty_for(brightness: float) -> float:
+	if brightness >= StationGrid.DARK_BRIGHTNESS_THRESHOLD:
+		return 0.0
+	var t: float = clampf(brightness / StationGrid.DARK_BRIGHTNESS_THRESHOLD, 0.0, 1.0)
+	return lerpf(DARK_HIT_AT_ZERO, DARK_HIT_AT_THRESHOLD, t)
+
+## Fixture brightness at this agent's cell; 1.0 (lit) when no
+## source is wired, so tests and headless runs see no penalties.
+func fixture_brightness() -> float:
+	if not fixture_brightness_source.is_valid():
+		return 1.0
+	return float(fixture_brightness_source.call(_current_cell))
+
+func dark_hit_penalty() -> float:
+	return dark_hit_penalty_for(fixture_brightness())
 ## Proximity chats (Matt, 2026-12-22): RimWorld-style overlay
 ## conversations. Nobody stops: an eligible guest/staff member
 ## rolls every CHAT_ROLL_INTERVAL, and on success chats with the
@@ -680,7 +723,9 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 ## slow everywhere, indoors included, so nobody clomps around the
 ## station suited instead of unsuiting).
 func _move_speed() -> float:
-	return SPEED
+	# Darkness slows indoor movement (Matt, 2026-12-23); staff
+	# override exempts suited/bot. Pathfinding ignores light.
+	return SPEED * dark_move_multiplier_for(fixture_brightness())
 
 
 func _move_along_path(delta: float) -> void:

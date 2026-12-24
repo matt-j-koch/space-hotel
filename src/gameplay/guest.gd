@@ -3693,7 +3693,7 @@ func _tick_combat(delta: float) -> void:
 	_combat_timer = float(Staff.WEAPON_TIERS[clampi(weapon_tier, 0, Staff.WEAPON_TIERS.size() - 1)]["interval"])
 	if has_trait(Trait.DESPERADO):
 		hostile = true
-	var hit := randf() < 0.5
+	var hit := randf() < clampf(0.5 - dark_hit_penalty(), 0.05, 0.95)
 	shot_fired.emit(position, target.position if hit else target.position + Vector2(24, -12))
 	if not hit:
 		thought = "Missed!"

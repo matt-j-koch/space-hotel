@@ -83,15 +83,17 @@ var _break_kind := ""  # "door" or "machine", while BREAKING
 var _break_cell := NONE_CELL
 var _break_timer := 0.0
 var _attack_timer := 0.0
+var _fixture_brightness: Callable  # StationView.fixture_brightness_at via Main; invalid means lit
 var _decide_timer := 0.0
 var _leave_timer := LEAVE_TIME
 var _breath_timer := 0.0
 var _breath_sig := ""
 
 
-func setup(station_grid: StationGrid, room_map: RoomMap) -> void:
+func setup(station_grid: StationGrid, room_map: RoomMap, fixture_brightness: Callable = Callable()) -> void:
 	_grid = station_grid
 	_rooms = room_map
+	_fixture_brightness = fixture_brightness
 	# A door opening, closing, or breaking changes which tiles are
 	# walkable, so the nav must refresh when tiles or doors change
 	# — exactly like guests, staff, and rats.
@@ -443,6 +445,16 @@ func _tick_attacking(delta: float) -> void:
 	_attack()
 
 
+func _brightness() -> float:
+	if not _fixture_brightness.is_valid():
+		return 1.0
+	return float(_fixture_brightness.call(_current_cell))
+
+
+func _dark_move_multiplier() -> float:
+	return Agent.dark_move_multiplier_for(_brightness())
+
+
 func _attack() -> void:
 	# 8 HP per hit, every 2.0s. A pistol shot shows a laser bolt
 	# (like a staff shot, so the player sees it coming); a sword
@@ -451,7 +463,13 @@ func _attack() -> void:
 	# medical bed under the existing below-90 rules, and a guest
 	# in the same room flees.
 	if weapon == Weapon.PISTOL:
-		shot_fired.emit(position, _target_agent.position)
+		# Darkness hit penalty (Matt, 2026-12-23): raiders always
+		# hit in the light; in the dark the shot can miss wide.
+		# Sword (melee) is exempt.
+		var hit := randf() < clampf(1.0 - Agent.dark_hit_penalty_for(_brightness()), 0.05, 0.95)
+		shot_fired.emit(position, _target_agent.position if hit else _target_agent.position + Vector2(24, -12))
+		if not hit:
+			return
 	_target_agent.take_damage(DAMAGE)
 	if not _target_agent.is_alive():
 		_decide()
@@ -542,7 +560,7 @@ func _move_along_path(delta: float) -> void:
 		return
 	var target_pos := _cell_centre(next)
 	_update_facing(target_pos - position)
-	position = position.move_toward(target_pos, SPEED * delta)
+	position = position.move_toward(target_pos, SPEED * _dark_move_multiplier() * delta)
 	if position.distance_to(target_pos) < 1.0:
 		_path_index += 1
 		if _path_index >= _path.size():

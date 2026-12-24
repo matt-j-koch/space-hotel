@@ -1473,7 +1473,7 @@ func _shoot() -> void:
 	if _fight_raider == null or not is_instance_valid(_fight_raider) or not _fight_raider.is_alive():
 		return
 	var target_pos := _fight_raider.position
-	var hit := randf() < HIT_CHANCE
+	var hit := randf() < clampf(HIT_CHANCE - dark_hit_penalty(), 0.05, 0.95)
 	var bolt_to := target_pos if hit else _miss_endpoint(target_pos)
 	shot_fired.emit(position, bolt_to)
 	if not hit:

@@ -595,7 +595,7 @@ func refresh() -> void:
 		# 2026-12-15): staff only; a bot reads 1.0 and no meal.
 		var work_line := ""
 		if kind == "staff":
-			work_line = "\nWork speed x%.2f (lowest need) · Eats: %s" % [float(d.get("work_mult", 1.0)), String(d.get("meal_tier_label", "Vending"))]
+			work_line = "\nWork speed x%.2f · Eats: %s" % [float(d.get("work_mult", 1.0)), String(d.get("meal_tier_label", "Vending"))]
 		stats_label.text = "%d/%d HP\n%s\n%s\nLast job: %s%s" % [int(d["hp"]), int(d["max_hp"]), String(d["detail"]), String(d["job"]), last_job, work_line]
 	elif kind == "raider":
 		stats_label.visible = true
