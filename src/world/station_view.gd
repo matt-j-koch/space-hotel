@@ -1127,40 +1127,44 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo:
-		match event.keycode:
-			# Only the four basic tools have hotkeys (Matt,
-			# 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff
-			# door. Every other machine is picked from the
-			# Building menu only.
-			KEY_1: set_tool(Tool.FLOOR)
-			KEY_2: set_tool(Tool.WALL)
-			KEY_3: set_tool(Tool.DOOR)
-			KEY_4: set_tool(Tool.STAFF_DOOR)
-			KEY_R:
-				# Cycle the overlay views: rooms -> air ->
-				# areas -> quality -> lighting -> off ->
-				# rooms. No note: the view itself shows
-				# which one is on.
-				overlay_mode = (overlay_mode + 1) % 6
-				overlay_changed.emit(overlay_mode)
-				request_redraw()
-			KEY_X:
-				# Rotate the placement 90° clockwise (N -> E -> S
-				# -> W -> N). Only the rotatable fixtures (any
-				# multi-tile machine whose base size is not
-				# square) have a footprint that changes (sabacc,
-				# reactor, double bed, fern and fountain are
-				# square, everything else is 1x1), but the facing
-				# cycles for any machine tool — a 1x1 machine with
-				# per-facing art (a chair) shows its direction in
-				# the preview — and resets when the tool changes.
-				_tool_facing = (_tool_facing + 1) % 4
-				if TOOL_FIXTURE.has(tool):
-					var what := String(Tool.keys()[tool]).capitalize()
-					var facing_names := ["north", "east", "south", "west"]
-					build_note.emit("%s: facing %s" % [what, facing_names[_tool_facing]])
-				tool_changed.emit(tool)
-				request_redraw()
+		# Only the four basic tools have hotkeys (Matt,
+		# 2026-12-09): floor, wall, door, staff door by
+		# default 1-4, rebindable in Menu > Hotkeys (Matt,
+		# 2026-12-23). Every other machine is picked from
+		# the Building menu only.
+		if HotkeyBindings.matches(event, "tool_floor"):
+			set_tool(Tool.FLOOR)
+		elif HotkeyBindings.matches(event, "tool_wall"):
+			set_tool(Tool.WALL)
+		elif HotkeyBindings.matches(event, "tool_door"):
+			set_tool(Tool.DOOR)
+		elif HotkeyBindings.matches(event, "tool_staff_door"):
+			set_tool(Tool.STAFF_DOOR)
+		elif HotkeyBindings.matches(event, "overlay"):
+			# Cycle the overlay views: rooms -> air ->
+			# areas -> quality -> lighting -> off ->
+			# rooms. No note: the view itself shows
+			# which one is on.
+			overlay_mode = (overlay_mode + 1) % 6
+			overlay_changed.emit(overlay_mode)
+			request_redraw()
+		elif HotkeyBindings.matches(event, "rotate"):
+			# Rotate the placement 90° clockwise (N -> E -> S
+			# -> W -> N). Only the rotatable fixtures (any
+			# multi-tile machine whose base size is not
+			# square) have a footprint that changes (sabacc,
+			# reactor, double bed, fern and fountain are
+			# square, everything else is 1x1), but the facing
+			# cycles for any machine tool — a 1x1 machine with
+			# per-facing art (a chair) shows its direction in
+			# the preview — and resets when the tool changes.
+			_tool_facing = (_tool_facing + 1) % 4
+			if TOOL_FIXTURE.has(tool):
+				var what := String(Tool.keys()[tool]).capitalize()
+				var facing_names := ["north", "east", "south", "west"]
+				build_note.emit("%s: facing %s" % [what, facing_names[_tool_facing]])
+			tool_changed.emit(tool)
+			request_redraw()
 
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:

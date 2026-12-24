@@ -1085,7 +1085,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# Always. It reaches here because no UI button takes focus
 		# (all focus_mode none), so Tab is never swallowed by focus
 		# navigation.
-		if event.keycode == KEY_TAB:
+		if HotkeyBindings.matches(event, "cycle_tabs"):
 			if _bottom_ui != null:
 				_bottom_ui.cycle_tab(-1 if event.shift_pressed else 1)
 			return
@@ -1116,18 +1116,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		# clicks still work — the view is PROCESS_MODE_ALWAYS.)
 		if _paused:
 			return
-		if event.keycode == KEY_G:
+		if HotkeyBindings.matches(event, "call_shuttle"):
 			_call_shuttle()
-		elif event.keycode == KEY_H:
+		elif HotkeyBindings.matches(event, "hire"):
 			_hire_staff()
-		elif event.keycode == KEY_F:
+		elif HotkeyBindings.matches(event, "fire"):
 			_fire_staff()
-		elif event.keycode == KEY_T:
+		elif HotkeyBindings.matches(event, "toggle_shuttles"):
 			# T is free: WASD pans, R toggles the overlay, G calls a shuttle.
 			_auto_arrivals = not _auto_arrivals
 			_arrival_timer = FIRST_ARRIVAL if _auto_arrivals else 0.0
 			_refresh_hud()
-		elif event.keycode == KEY_E:
+		elif HotkeyBindings.matches(event, "toggle_events"):
 			_events_enabled = not _events_enabled
 			_refresh_hud()
 

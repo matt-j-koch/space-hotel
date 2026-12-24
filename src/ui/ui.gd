@@ -103,23 +103,15 @@ const MENU_BG_HOVER := Color(0.97, 0.98, 1.0)
 const MENU_BG_PRESSED := Color(0.70, 0.74, 0.83)
 const MENU_TEXT := Color(0.08, 0.09, 0.13)
 
-# Hotkeys page content (Matt, 2026-12-16): every entry is a
-# real key in the input code — main.gd (Space/Tab/Escape/G/H/F/
-# T/E), station_view.gd (1-4/R/X), station_camera.gd (WASD and
-# arrows). The sim reads this back against those files.
-const HOTKEYS: Array = [
-	["Space", "Pause / resume"],
-	["1 / 2 / 3 / 4", "Floor / Wall / Door / Staff door tool"],
-	["X", "Rotate placement"],
-	["R", "Cycle overlay (rooms / air / areas / quality / lighting / off)"],
-	["H", "Hire staff (50cr)"],
-	["F", "Fire most recent hire"],
-	["G", "Call a shuttle now"],
-	["T", "Toggle shuttle schedule"],
-	["E", "Toggle random events"],
-	["WASD / Arrows", "Pan camera"],
-	["Tab / Shift+Tab", "Cycle bottom tabs"],
-	["Escape", "Close menu / panel, unlock camera"],
+# Hotkeys page (Matt, 2026-12-16; remappable 2026-12-23):
+# rebindable actions, defaults and labels live in
+# HotkeyBindings (hotkeys.gd); only the fixed keys are listed
+# here. Space/Escape stay fixed so pause and close can never
+# be bound away; arrows always pan as an alternate.
+const FIXED_HOTKEYS: Array = [
+	["Space", "Pause / resume (fixed)"],
+	["Escape", "Close menu / panel, unlock camera (fixed)"],
+	["Arrow keys", "Pan camera (fixed alternate)"],
 ]
 
 # VIEW row names (Matt, 2026-12-18), indexed by
@@ -222,6 +214,9 @@ var _paused_pill: PanelContainer
 var _menu_overlay: ColorRect
 var _menu_panel: PanelContainer
 var _menu_pages: Dictionary = {}  # page name -> VBoxContainer
+var _hotkey_buttons: Dictionary = {}  # action -> binding Button
+var _hotkey_note: Label
+var _rebinding: String = ""  # action awaiting a key press, "" = none
 var _ledger_panel: PanelContainer
 var _ledger_values := {}  # ledger key -> value Label, refreshed while open
 
@@ -304,6 +299,32 @@ func _on_fuel_header_gui_input(event: InputEvent) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Rebinding capture: the next key press becomes the binding
+	# (Escape cancels, Space is refused as fixed). Handled here
+	# in _input so the press never reaches Main/the view as a
+	# game key — rebinding Hire to G must not call a shuttle.
+	if _rebinding != "" and event is InputEventKey and event.pressed and not event.echo:
+		var key_event := event as InputEventKey
+		if key_event.keycode == KEY_ESCAPE:
+			_rebinding = ""
+			_refresh_hotkey_page("Rebind cancelled.")
+		else:
+			var swapped: String = HotkeyBindings.set_binding(_rebinding, key_event.keycode)
+			var action := _rebinding
+			_rebinding = ""
+			if swapped == "fixed":
+				_refresh_hotkey_page("Space and Escape are fixed and cannot be bound.")
+			elif swapped != "":
+				_refresh_hotkey_page("%s is now %s — swapped with %s." % [
+					HotkeyBindings.label(action),
+					HotkeyBindings.key_name(HotkeyBindings.key_for(action)),
+					HotkeyBindings.label(swapped)])
+			else:
+				_refresh_hotkey_page("%s is now %s." % [
+					HotkeyBindings.label(action),
+					HotkeyBindings.key_name(HotkeyBindings.key_for(action))])
+		get_viewport().set_input_as_handled()
+		return
 	# Escape dismisses the ledger panel. This layer's _input
 	# runs before Main's _unhandled_input, and marking the
 	# event handled keeps that same Escape from also peeling
@@ -647,10 +668,13 @@ func is_menu_open() -> bool:
 func _show_menu_page(page: String) -> void:
 	for key in _menu_pages:
 		(_menu_pages[key] as Control).visible = String(key) == page
-	# Guide pages get a wider, taller panel for scrolling
-	# text; every other page keeps the compact menu size.
+	if page == "hotkeys":
+		_rebinding = ""
+		_refresh_hotkey_page("Click a key, then press the new key. Escape cancels.")
+	# Guide and Hotkeys pages get a wider, taller panel;
+	# every other page keeps the compact menu size.
 	if _menu_panel != null:
-		var guide: bool = page == "guide" or page.begins_with("guide_")
+		var guide: bool = page == "guide" or page.begins_with("guide_") or page == "hotkeys"
 		_menu_panel.offset_left = -300.0 if guide else -210.0
 		_menu_panel.offset_right = 300.0 if guide else 210.0
 		_menu_panel.offset_top = -290.0 if guide else -230.0
@@ -746,17 +770,45 @@ func _build_menu() -> void:
 		body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		_menu_back(section_page, "Back", "guide")
 
-	# Hotkeys page: the real key list (HOTKEYS const above).
+	# Hotkeys page: one row per rebindable action (label +
+	# current key button), fixed keys listed under, reset at
+	# the bottom. Rows scroll so the page fits the panel at
+	# any action count; right gutter keeps the scroll bar off
+	# the buttons (ledger lesson).
 	var hotkeys_page := _menu_page(root, "hotkeys")
-	for entry in HOTKEYS:
-		var pair: Array = entry
+	_label(hotkeys_page, "Hotkeys", 15, VALUE_COLOR)
+	_hotkey_note = _label(hotkeys_page, "", 12, SUB_COLOR)
+	var hotkey_scroll := ScrollContainer.new()
+	hotkey_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hotkey_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	hotkeys_page.add_child(hotkey_scroll)
+	var hotkey_rows := VBoxContainer.new()
+	hotkey_rows.add_theme_constant_override("separation", 6)
+	hotkey_rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hotkey_scroll.add_child(hotkey_rows)
+	for action in HotkeyBindings.actions():
+		var action_name := String(action)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hotkeys_page.add_child(row)
-		var key_label := _label(row, String(pair[0]), 13, VALUE_COLOR)
-		key_label.custom_minimum_size.x = 130
-		_label(row, String(pair[1]), 13, SUB_COLOR)
+		hotkey_rows.add_child(row)
+		var name_label := _label(row, HotkeyBindings.label(action_name), 13, VALUE_COLOR)
+		name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var bind_button := _button(row, "", _on_rebind_button.bind(action_name))
+		bind_button.custom_minimum_size.x = 130
+		_hotkey_buttons[action_name] = bind_button
+	for entry in FIXED_HOTKEYS:
+		var pair: Array = entry
+		var fixed_row := HBoxContainer.new()
+		fixed_row.add_theme_constant_override("separation", 10)
+		fixed_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		hotkey_rows.add_child(fixed_row)
+		var fixed_name := _label(fixed_row, String(pair[1]), 13, SUB_COLOR)
+		fixed_name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var fixed_key := _label(fixed_row, String(pair[0]), 13, SUB_COLOR)
+		fixed_key.custom_minimum_size.x = 130
+		fixed_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_button(hotkeys_page, "Reset to defaults", _on_reset_hotkeys)
 	_menu_back(hotkeys_page)
 
 	# Quit confirm: no autosave, quitting loses the station.
@@ -780,6 +832,28 @@ func _menu_page(parent: Container, page: String) -> VBoxContainer:
 func _menu_back(parent: Container, text: String = "Back",
 		target: String = "main") -> void:
 	_button(parent, text, _show_menu_page.bind(target))
+
+
+func _on_rebind_button(action: String) -> void:
+	_rebinding = action
+	_refresh_hotkey_page("Press a key for %s — Escape cancels." % HotkeyBindings.label(action))
+
+
+func _on_reset_hotkeys() -> void:
+	_rebinding = ""
+	HotkeyBindings.reset_defaults()
+	_refresh_hotkey_page("Hotkeys reset to defaults.")
+
+
+func _refresh_hotkey_page(note: String) -> void:
+	if _hotkey_note != null:
+		_hotkey_note.text = note
+	for action in _hotkey_buttons:
+		var button := _hotkey_buttons[action] as Button
+		if String(action) == _rebinding:
+			button.text = "Press a key..."
+		else:
+			button.text = HotkeyBindings.key_name(HotkeyBindings.key_for(String(action)))
 
 
 # --- Ledger panel ----------------------------------------------------

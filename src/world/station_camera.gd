@@ -1,6 +1,6 @@
 class_name StationCamera
 extends Camera2D
-## WASD / arrow keys to pan, middle-mouse drag to pan, mouse wheel to zoom.
+## Pan keys (rebindable WASD side, fixed arrows) / arrow keys to pan, middle-mouse drag to pan, mouse wheel to zoom.
 
 ## The player moved the camera by hand (WASD/arrows or a
 ## middle-drag). Main listens to unlock a camera follow: taking
@@ -18,13 +18,13 @@ var _dragging := false
 
 func _process(delta: float) -> void:
 	var dir := Vector2.ZERO
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if HotkeyBindings.is_pressed("pan_left") or Input.is_key_pressed(KEY_LEFT):
 		dir.x -= 1
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if HotkeyBindings.is_pressed("pan_right") or Input.is_key_pressed(KEY_RIGHT):
 		dir.x += 1
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if HotkeyBindings.is_pressed("pan_up") or Input.is_key_pressed(KEY_UP):
 		dir.y -= 1
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if HotkeyBindings.is_pressed("pan_down") or Input.is_key_pressed(KEY_DOWN):
 		dir.y += 1
 	if dir != Vector2.ZERO:
 		position += dir.normalized() * pan_speed * delta / zoom.x
