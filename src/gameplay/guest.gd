@@ -4059,7 +4059,6 @@ func _draw() -> void:
 	# 2026-12-14 / 2026-12-21): needs and the thought line read
 	# in the inspector and People tab. Only a brief shout
 	# (Agent.say) is drawn overhead.
-	_draw_shout()
 
 
 

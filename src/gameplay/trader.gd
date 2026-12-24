@@ -1845,7 +1845,6 @@ func _draw() -> void:
 	_draw_body()
 	# Thought is inspector/People only (Matt, 2026-12-21);
 	# only a brief shout (Agent.say) draws overhead.
-	_draw_shout()
 
 
 ## Agent sprite in res://assets/agents/: 32x32, facing right;

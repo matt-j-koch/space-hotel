@@ -46,7 +46,7 @@ const MELEE_REPATH_INTERVAL := 0.25  # seconds between melee approach repaths wh
 const MELEE_APPROACH := 0  # _melee_approach: still closing (or anchoring), no attack yet
 const MELEE_IN_RANGE := 1  # _melee_approach: adjacent, caller may attack
 const MELEE_UNREACHABLE := 2  # _melee_approach: no claimable adjacent tile reachable, caller ends the bout
-const SHOUT_DURATION := 2.0  # seconds a shout (say) stays drawn overhead; thought is inspector/People only (Matt, 2026-12-21)
+const SHOUT_DURATION := 2.0  # seconds a shout (say) bubble stays up; thought is inspector/People only (Matt, 2026-12-21); shouts render as bubble+glyph, no text (Matt, 2026-12-23)
 const SHOUT_COOLDOWN := 12.0  # seconds before the same agent may repeat the same shout text, so a rat in the room or a long flee does not spam it
 const RAIDERS_SHOUT_CAP := 2  # at most this many agents shout "Raiders!" at once, station-wide, so the crew does not chorus it
 ## Proximity chats (Matt, 2026-12-22): RimWorld-style overlay
@@ -86,6 +86,23 @@ const CHAT_GLYPHS := {
 	"money": preload("res://assets/icons/chat_money.png"),
 	"cat": preload("res://assets/icons/chat_cat.png"),
 	"skull": preload("res://assets/icons/chat_skull.png"),
+	"rat": preload("res://assets/icons/speech_rat.png"),
+}
+## Shout text -> bubble glyph (Matt, 2026-12-23): say() keeps its
+## text API for cooldowns/caps, but overhead is bubble+glyph only.
+const SHOUT_GLYPHS := {
+	"Rat!": "rat",
+	"Let's fight!": "angry",
+	"Get down!": "exclamation",
+	"Thief!": "exclamation",
+	"No way!": "x",
+	"I'm leaving!": "angry",
+	"Raiders!": "exclamation",
+	"No air!": "skull",
+	"Help! No air!": "skull",
+	"Help! Starving!": "skull",
+	"Enough!": "angry",
+	"Get out!": "angry",
 }
 
 ## Need decay is piecewise, RimWorld-style (Matt, 2026-12-09):
@@ -1381,9 +1398,11 @@ func set_path_visible(visible: bool) -> void:
 		queue_redraw()
 
 
-## Overhead speech (Matt, 2026-12-21): the only text drawn over
-## an agent is a brief shout — something they would actually say
-## out loud ("Thief!", "Let's fight!", "No air!"). The thought
+## Overhead speech (Matt, 2026-12-21; bubble form 2026-12-23):
+## a brief shout — something they would actually say out loud
+## ("Thief!", "Let's fight!", "No air!") — rendered as a speech
+## bubble with a glyph (SHOUT_GLYPHS), never bare text, so it
+## shares one visual system with chat bubbles. The thought
 ## activity line lives in the inspector and People tab instead.
 ## A repeat of the same text is held off by SHOUT_COOLDOWN, and
 ## "Raiders!" is capped station-wide so the whole crew does not
@@ -1402,7 +1421,7 @@ func say(text: String) -> void:
 	shout = text
 	_shout_timer = SHOUT_DURATION
 	_shout_cooldowns[text] = SHOUT_COOLDOWN
-	queue_redraw()
+	_ensure_chat_bubble()  # trader never chats, so the bubble may not exist yet
 	_redraw_chat_bubble()
 
 
@@ -1417,7 +1436,6 @@ func _tick_shout(delta: float) -> void:
 		_shout_timer -= delta
 		if _shout_timer <= 0.0:
 			shout = ""
-			queue_redraw()
 			_redraw_chat_bubble()
 	for text in _shout_cooldowns.keys():
 		var left: float = float(_shout_cooldowns[text]) - delta
@@ -1426,15 +1444,6 @@ func _tick_shout(delta: float) -> void:
 		else:
 			_shout_cooldowns[text] = left
 
-
-func _draw_shout() -> void:
-	if shout.is_empty() or _shout_timer <= 0.0:
-		return
-	var font := ThemeDB.fallback_font
-	var width := font.get_string_size(shout, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
-	var pos := Vector2(-width * 0.5, -30)
-	draw_string(font, pos + Vector2(1, 1), shout, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.BLACK)
-	draw_string(font, pos, shout, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color.WHITE)
 
 
 # --- Proximity chats -------------------------------------------------------
@@ -1734,13 +1743,13 @@ func _redraw_chat_bubble() -> void:
 ## Drawn by the ChatBubble child (z_index 100): bubble + glyph,
 ## centre half a tile right and 24px up from the agent, flipped
 ## to the left near the right screen edge. Straight render:
-## Color.WHITE, no light tint, no outcome tint. A shout takes
-## the space instead while it runs.
+## Color.WHITE, no light tint, no outcome tint. A shout bubble
+## takes precedence over a chat bubble while it runs.
 func _draw_chat_bubble(canvas: CanvasItem) -> void:
-	if _shout_timer > 0.0:
-		return
 	var glyph := ""
-	if _chat_outcome_timer > 0.0 and not _chat_outcome_glyph.is_empty():
+	if _shout_timer > 0.0:
+		glyph = String(SHOUT_GLYPHS.get(shout, "exclamation"))
+	elif _chat_outcome_timer > 0.0 and not _chat_outcome_glyph.is_empty():
 		glyph = _chat_outcome_glyph
 	elif _chat_partner != null and _chat_speaker:
 		glyph = _chat_glyph
