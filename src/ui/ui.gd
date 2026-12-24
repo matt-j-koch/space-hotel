@@ -95,7 +95,11 @@ const ICON_SPEED_3 := preload("res://assets/icons/speed_3.png")
 # outgrows these (six-digit credits), so nothing
 # clips — the cluster just widens into the empty
 # middle for as long as that value shows.
-const FIRST_BOX_W := 368
+const FIRST_BOX_W := 372
+# Equal grid columns inside it (Matt, 2026-12-24):
+# margins 20 + 3 x 112 + 2 x 8 separation = 372.
+const FIRST_BOX_COL_W := 112
+const FIRST_BOX_COL_SEP := 8
 const SECOND_BOX_W := 300
 const MENU_W := 112
 const MENU_H := 52
@@ -501,44 +505,47 @@ func _build_bar() -> void:
 	# bands stay even with the second box and chips.
 	var first := _box(groups, FIRST_BOX_W)
 	var first_rows := _column(first)
-	var first_cols := HBoxContainer.new()
-	first_cols.add_theme_constant_override("separation", 16)
+	# Equal-width grid (Matt, 2026-12-24): content-width
+	# columns left Rep/Power/Credits unevenly spaced.
+	# Three fixed 112px columns, rows aligned:
+	#   Time       Speed     (blank)
+	#   Rep        Power     Credits
+	#   Shuttle (full width, below the grid)
+	var first_cols := GridContainer.new()
+	first_cols.columns = 3
+	first_cols.add_theme_constant_override("h_separation", FIRST_BOX_COL_SEP)
+	first_cols.add_theme_constant_override("v_separation", 2)
 	first_cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	first_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	first_cols.size_flags_stretch_ratio = 2.0
 	first_rows.add_child(first_cols)
-	var first_col := _column(first_cols)
-	_time_value = _icon_pair(first_col, ICON_TIME, "Time")
+	_time_value = _icon_pair(first_cols, ICON_TIME, "Time", false, FIRST_BOX_COL_W)
 	# No avg-satisfaction row (Matt, 2026-12-20): it is
 	# the second line of the reputation icon's tooltip,
 	# filled live in refresh(); keep_icon stores the
 	# icon rect so refresh can rewrite the tooltip.
-	_rep_value = _icon_pair(first_col, ICON_REPUTATION,
-		"Reputation\nAvg guest satisfaction: --", true)
-	# Layout (Matt, 2026-12-24):
-	#   Time       Speed
-	#   Rep        Power        Credits
-	#   Shuttle (full width)
-	# Three content-width columns; third column's top cell
-	# is blank so Credits sits in the second row band.
-	var second_col := _column(first_cols)
 	var speed_row := HBoxContainer.new()
 	speed_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speed_row.custom_minimum_size.x = FIRST_BOX_COL_W
+	speed_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speed_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	second_col.add_child(speed_row)
+	first_cols.add_child(speed_row)
 	_speed_button = _button(speed_row, "", _on_speed_cycle)
 	_speed_button.flat = true
 	_speed_button.icon = ICON_SPEED_1
 	_speed_button.custom_minimum_size = Vector2(28, 24)
 	_speed_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_speed_button.tooltip_text = "Game speed: 1x (click to cycle)"
-	_power_value = _icon_pair(second_col, ICON_POWER, "Power")
-	var third_col := _column(first_cols)
 	var blank := Control.new()
 	blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blank.custom_minimum_size.x = FIRST_BOX_COL_W
+	blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	blank.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	third_col.add_child(blank)
-	_credits_value = _icon_pair(third_col, ICON_CREDITS, "Credits")
+	first_cols.add_child(blank)
+	_rep_value = _icon_pair(first_cols, ICON_REPUTATION,
+		"Reputation\nAvg guest satisfaction: --", true, FIRST_BOX_COL_W)
+	_power_value = _icon_pair(first_cols, ICON_POWER, "Power", false, FIRST_BOX_COL_W)
+	_credits_value = _icon_pair(first_cols, ICON_CREDITS, "Credits", false, FIRST_BOX_COL_W)
 	_arrival_value = _icon_pair(first_rows, ICON_SHUTTLE, "Shuttles")
 
 	# Second box, one column (Matt, 2026-12-20), no
@@ -1165,11 +1172,16 @@ func _pair(parent: Container, label_text: String,
 ## keep_icon stores the rect in _rep_icon (reputation
 ## only) so refresh() can rewrite its live tooltip.
 func _icon_pair(parent: Container, icon: Texture2D, tooltip: String,
-		keep_icon: bool = false) -> Label:
+		keep_icon: bool = false, cell_width: int = 0) -> Label:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 4 if cell_width > 0 else 8)
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	if cell_width > 0:
+		# Fixed grid cell: icon+value left-aligned inside
+		# an equal-width column (Matt, 2026-12-24).
+		row.custom_minimum_size.x = cell_width
+		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(row)
 	var rect := TextureRect.new()
 	rect.texture = icon
@@ -1184,6 +1196,9 @@ func _icon_pair(parent: Container, icon: Texture2D, tooltip: String,
 	row.add_child(rect)
 	var value := _label(row, "--", 15, VALUE_COLOR)
 	value.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	if cell_width > 0:
+		value.clip_text = true
+		value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return value
 
 
