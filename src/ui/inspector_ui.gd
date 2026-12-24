@@ -14,15 +14,15 @@ extends CanvasLayer
 ## same way, with a "light:x,y" key: its section has RGB sliders,
 ## an intensity slider and an on/off button, read from Main.get_light()
 ## on every refresh, and it closes itself when the light is erased.
-## Sections show only what the kind has: guests get
-## thought, needs, satisfaction with the per-cause ledger, and
-## wallet; staff get thought, needs, skills, current and last job
-## (job priorities live on the Schedule tab, Matt 2026-12-20);
-## bots get thought and jobs (no needs, no trait); raiders
-## get weapon and HP; rats get HP; cats get HP and their activity;
-## traders get thought, needs, wallet and HP like a guest (they
-## use facilities and pay for them, but have no satisfaction, so
-## no ledger) plus their shop (stock, buy buttons, dismiss) below.
+## People inspectors are tabbed (Matt, 2026-12-24, option A):
+## Overview (trait, thought, needs, wallet, HP, current job),
+## Social (full relationship list + recent interaction log with
+## opinion deltas), and a third tab by kind — Satisfaction for
+## guests (per-cause ledger), Work for staff/bots (skills, work
+## speed, meal tier, last job; job priorities live on the
+## Schedule tab), Shop for the trader. Bots have no opinion, so
+## no Social tab. Raiders/rats/cats and room/light/fuel
+## inspectors stay untabbed. Each open copy keeps its own tab.
 ## No section titles (Matt, 2026-12-20): personality, thought,
 ## needs and wallet values stand alone, HP reads "100/100 HP".
 
@@ -31,6 +31,7 @@ var _person_key: String = ""  # get_people() key of the agent this copy shows, o
 var _light_anchor := Vector2i(-1, -1)  # light cell when this copy inspects a light, else (-1,-1)
 var _fuel_anchor := Vector2i(-1, -1)  # tank anchor when this copy inspects a fuel tank, else (-1,-1)
 var _fuel_qty := 10  # trader-shop fuel quantity the +/- buttons adjust
+var _tab := "overview"  # this copy's tab: "overview" | "social" | "third" (Satisfaction/Work/Shop by kind)
 var _insp: Dictionary = {}  # inspector control name String -> Control, built once
 var _dragging := false
 var _drag_offset := Vector2.ZERO  # panel position minus the mouse position at drag start
@@ -177,11 +178,6 @@ func _build_inspector() -> void:
 	thought.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(thought)
 	_insp["thought"] = thought
-	var relationships := Label.new()
-	relationships.add_theme_font_size_override("font_size", 14)
-	relationships.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(relationships)
-	_insp["relationships"] = relationships
 	var needs_row := HBoxContainer.new()
 	needs_row.add_theme_constant_override("separation", 8)
 	body.add_child(needs_row)
@@ -207,6 +203,11 @@ func _build_inspector() -> void:
 	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(stats)
 	_insp["stats"] = stats
+	var work := Label.new()
+	work.add_theme_font_size_override("font_size", 14)
+	work.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(work)
+	_insp["work"] = work
 	# Body labels, bars and layout containers ignore the mouse, so
 	# a click anywhere on the window falls through to the panel
 	# and raises it. Only the header (drag) and the X (close) keep
@@ -215,6 +216,11 @@ func _build_inspector() -> void:
 	for child in %InspectorPanel.get_children():
 		if child is Control:
 			_ignore_mouse_recursive(child)
+	# Tab bar + Social scroll: built after the walk so buttons
+	# keep clicks and the scroll keeps its wheel, then moved to
+	# the top of the body.
+	_build_tabs()
+	_build_social()
 	# The trader's shop: built AFTER the mouse-ignore walk above,
 	# so its buttons keep their clicks (the walk would set them
 	# MOUSE_FILTER_IGNORE). It is built for every inspector, but
@@ -225,6 +231,76 @@ func _build_inspector() -> void:
 	# every inspector, shown only for a light (see refresh()).
 	_build_light()
 	_build_fuel()
+
+
+func _build_tabs() -> void:
+	var body: VBoxContainer = %InspectorContent
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 4)
+	body.add_child(bar)
+	body.move_child(bar, 0)
+	_insp["tab_bar"] = bar
+	for tab_id in ["overview", "social", "third"]:
+		var button := Button.new()
+		button.toggle_mode = true
+		button.focus_mode = Control.FOCUS_NONE
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", 14)
+		button.pressed.connect(_on_tab_pressed.bind(tab_id))
+		bar.add_child(button)
+		_insp["tab_%s" % tab_id] = button
+
+
+func _on_tab_pressed(tab_id: String) -> void:
+	_tab = tab_id
+	refresh()
+
+
+## Social tab: full relationships + interaction log in one
+## scroll, so a long list never stretches the fixed panel.
+func _build_social() -> void:
+	var body: VBoxContainer = %InspectorContent
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 400)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	body.add_child(scroll)
+	body.move_child(scroll, 3)  # under tab bar, trait, thought
+	_insp["social_scroll"] = scroll
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 10)
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(rows)
+	var relationships := Label.new()
+	relationships.add_theme_font_size_override("font_size", 14)
+	relationships.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	relationships.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_child(relationships)
+	_insp["relationships"] = relationships
+	var social_log := Label.new()
+	social_log.add_theme_font_size_override("font_size", 14)
+	social_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	social_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rows.add_child(social_log)
+	_insp["social_log"] = social_log
+
+
+## Tab bar state for this kind; returns the effective tab.
+## Untabbed kinds (raider/rat/cat) read as Overview.
+func _apply_tabs(kind: String) -> String:
+	var tabbed: bool = kind == "guest" or kind == "staff" or kind == "bot" or kind == "trader"
+	(_insp["tab_bar"] as HBoxContainer).visible = tabbed
+	if not tabbed:
+		return "overview"
+	if kind == "bot" and _tab == "social":
+		_tab = "overview"
+	var third_text := "Satisfaction" if kind == "guest" else ("Shop" if kind == "trader" else "Work")
+	(_insp["tab_overview"] as Button).text = "Overview"
+	(_insp["tab_social"] as Button).text = "Social"
+	(_insp["tab_social"] as Button).visible = kind != "bot"
+	(_insp["tab_third"] as Button).text = third_text
+	for tab_id in ["overview", "social", "third"]:
+		(_insp["tab_%s" % tab_id] as Button).set_pressed_no_signal(_tab == tab_id)
+	return _tab
 
 
 # The most stock a trader can ever offer: 7 licence rows + 1 weapon
@@ -491,7 +567,9 @@ func _refresh_fuel_machine() -> void:
 	(_insp["wallet"] as Label).visible = false
 	(_insp["stats"] as Label).visible = false
 	(_insp["thought"] as Label).visible = false
-	(_insp["relationships"] as Label).visible = false
+	(_insp["tab_bar"] as HBoxContainer).visible = false
+	(_insp["social_scroll"] as ScrollContainer).visible = false
+	(_insp["work"] as Label).visible = false
 	_hide_light()
 	var head: Label = _insp["fuel_machine_head"] as Label
 	head.text = String(d["name"])
@@ -500,7 +578,7 @@ func _refresh_fuel_machine() -> void:
 	label.visible = true
 	var tank_avg := int(d.get("fuel_avg_cost", -1))
 	label.text = "Fuel stock: %d / %d units\nBlended cost: %s" % [int(d["fuel_stock"]), int(d["fuel_capacity"]), ("%dcr per unit" % tank_avg) if tank_avg >= 0 else "—"]
-	_refresh_shop(d)
+	_refresh_shop(d, false)
 
 
 func _ignore_mouse_recursive(c: Control) -> void:
@@ -536,29 +614,43 @@ func refresh() -> void:
 	panel.visible = true
 	var kind: String = d["kind"]
 	%InspectorName.text = String(d["name"])
+	var tab := _apply_tabs(kind)
+	var overview: bool = tab == "overview"
 	var personality: String = String(d.get("trait", ""))
 	var personality_label: Label = _insp["personality"] as Label
-	personality_label.visible = not personality.is_empty()
+	personality_label.visible = overview and not personality.is_empty()
 	# No titles (Matt, 2026-12-20): values stand alone for
 	# staff/guest/bot and, same treatment, the trader.
 	personality_label.text = personality
 	var thought_label: Label = _insp["thought"] as Label
-	thought_label.visible = kind == "guest" or kind == "staff" or kind == "bot" or kind == "trader"
+	thought_label.visible = overview and (kind == "guest" or kind == "staff" or kind == "bot" or kind == "trader")
 	if thought_label.visible:
 		var thought_text: String = String(d.get("thought", ""))
 		thought_label.text = thought_text if not thought_text.is_empty() else "—"
-	var rel_label: Label = _insp["relationships"] as Label
-	var rel_rows: Array = d.get("relationships", [])
-	if (kind == "guest" or kind == "staff" or kind == "trader") and not rel_rows.is_empty():
-		var lines: Array[String] = []
-		for row in rel_rows:
-			lines.append("%s %s (%+d)" % [String(row["tier"]), String(row["name"]), int(row["value"])])
-		rel_label.text = "\n".join(lines)
-		rel_label.visible = true
-	else:
-		rel_label.visible = false
+	# Social tab: every relationship, best first, then the
+	# recent interaction log with opinion deltas.
+	(_insp["social_scroll"] as ScrollContainer).visible = tab == "social"
+	if tab == "social":
+		var rel_label: Label = _insp["relationships"] as Label
+		var rel_rows: Array = d.get("relationships", [])
+		if rel_rows.is_empty():
+			rel_label.text = "No relationships yet."
+		else:
+			var lines: Array[String] = []
+			for row in rel_rows:
+				lines.append("%s %s (%+d)" % [String(row["tier"]), String(row["name"]), int(row["value"])])
+			rel_label.text = "\n".join(lines)
+		var log_label: Label = _insp["social_log"] as Label
+		var log_rows: Array = d.get("social_log", [])
+		if log_rows.is_empty():
+			log_label.text = "No interactions yet."
+		else:
+			var log_lines: Array[String] = []
+			for row in log_rows:
+				log_lines.append("%+d %s — %s" % [int(row["delta"]), String(row["name"]), String(row["label"])])
+			log_label.text = "\n".join(log_lines)
 	var needs_row: HBoxContainer = _insp["needs_row"] as HBoxContainer
-	needs_row.visible = kind == "guest" or kind == "staff" or kind == "trader"
+	needs_row.visible = overview and (kind == "guest" or kind == "staff" or kind == "trader")
 	if needs_row.visible:
 		# Non-demanded needs (a Diner's rest/recreation) grey
 		# out; staff/trader records carry no flags and default
@@ -568,7 +660,7 @@ func refresh() -> void:
 		NeedBarColors.set_need_value(_insp["rec"] as ProgressBar, float(d["rec"]), bool(d.get("rec_demanded", true)))
 	var sat_label: Label = _insp["sat"] as Label
 	var ledger_label: Label = _insp["ledger"] as Label
-	if kind == "guest":
+	if kind == "guest" and tab == "third":
 		sat_label.visible = true
 		ledger_label.visible = true
 		sat_label.text = "Satisfaction %d" % int(d["sat"])
@@ -577,26 +669,23 @@ func refresh() -> void:
 		sat_label.visible = false
 		ledger_label.visible = false
 	var wallet_label: Label = _insp["wallet"] as Label
-	if kind == "guest":
+	if overview and kind == "guest":
 		wallet_label.visible = true
 		wallet_label.text = "%dcr · spent %dcr · stay %ds" % [int(d["wallet"]), int(d["spent"]), int(d["stay"])]
-	elif kind == "trader":
+	elif overview and kind == "trader":
 		wallet_label.visible = true
 		wallet_label.text = "%dcr · spent %dcr · leaves in %ds" % [int(d["wallet"]), int(d["spent"]), int(d["stay"])]
 	else:
 		wallet_label.visible = false
 	var stats_label: Label = _insp["stats"] as Label
-	if kind == "staff" or kind == "bot":
+	var work_label: Label = _insp["work"] as Label
+	work_label.visible = false
+	if overview and (kind == "staff" or kind == "bot"):
 		stats_label.visible = true
-		var last_job: String = String(d.get("last_job", ""))
-		if last_job.is_empty():
-			last_job = "—"
-		# Need work-speed multiplier + meal tier (Matt,
-		# 2026-12-15): staff only; a bot reads 1.0 and no meal.
-		var work_line := ""
-		if kind == "staff":
-			work_line = "\nWork speed x%.2f · Eats: %s" % [float(d.get("work_mult", 1.0)), String(d.get("meal_tier_label", "Vending"))]
-		stats_label.text = "%d/%d HP\n%s\n%s\nLast job: %s%s" % [int(d["hp"]), int(d["max_hp"]), String(d["detail"]), String(d["job"]), last_job, work_line]
+		stats_label.text = "%d/%d HP\n%s" % [int(d["hp"]), int(d["max_hp"]), String(d["job"])]
+	elif overview and kind == "guest":
+		stats_label.visible = true
+		stats_label.text = "%d/%d HP" % [int(d["hp"]), int(d["max_hp"])]
 	elif kind == "raider":
 		stats_label.visible = true
 		stats_label.text = "HP %d/%d · %s" % [int(d["hp"]), int(d["max_hp"]), String(d["detail"])]
@@ -606,16 +695,24 @@ func refresh() -> void:
 	elif kind == "cat":
 		stats_label.visible = true
 		stats_label.text = "HP %d/%d\n%s" % [int(d["hp"]), int(d["max_hp"]), String(d["job"])]
-	elif kind == "trader":
+	elif overview and kind == "trader":
 		stats_label.visible = true
 		stats_label.text = "%d/%d HP\n%s" % [int(d["hp"]), int(d["max_hp"]), String(d["job"])]
 	else:
 		stats_label.visible = false
-	# The trader's shop: satisfaction stays hidden
-	# for a trader (they have neither), but needs, wallet and HP
-	# show above, and the shop shows below.
-	_refresh_shop(d)
-
+	if tab == "third" and (kind == "staff" or kind == "bot"):
+		work_label.visible = true
+		var last_job: String = String(d.get("last_job", ""))
+		if last_job.is_empty():
+			last_job = "—"
+		# Need work-speed multiplier + meal tier (Matt,
+		# 2026-12-15): staff only; a bot reads neither.
+		var work_line := ""
+		if kind == "staff":
+			work_line = "\nWork speed x%.2f · Eats: %s" % [float(d.get("work_mult", 1.0)), String(d.get("meal_tier_label", "Vending"))]
+		work_label.text = "%s\nLast job: %s%s" % [String(d["detail"]), last_job, work_line]
+	# The trader's shop lives on its Shop tab.
+	_refresh_shop(d, kind == "trader" and tab == "third")
 
 ## Hide the whole light section (on/off button, RGB sliders,
 ## intensity slider). Called from the agent path of refresh(), so
@@ -651,7 +748,9 @@ func _refresh_light() -> void:
 	(_insp["wallet"] as Label).visible = false
 	(_insp["stats"] as Label).visible = false
 	(_insp["thought"] as Label).visible = false
-	(_insp["relationships"] as Label).visible = false
+	(_insp["tab_bar"] as HBoxContainer).visible = false
+	(_insp["social_scroll"] as ScrollContainer).visible = false
+	(_insp["work"] as Label).visible = false
 	(_insp["light_head"] as Label).text = String(d["name"])
 	(_insp["light_head"] as Label).visible = true
 	var toggle: Button = _insp["light_toggle"] as Button
@@ -675,15 +774,15 @@ func _refresh_light() -> void:
 	var iv: int = int(roundf(float(d["intensity"]) * 100.0))
 	islider.set_value_no_signal(float(iv))
 	(_insp["light_intensity_val"] as Label).text = str(iv)
-	_refresh_shop(d)
+	_refresh_shop(d, false)
 
 
 ## Fill the shop section for a trader inspector, or hide it for
 ## every other kind. Stock rows are slots refilled from the live
 ## stock (see _build_shop); unaffordable stock stays visible but
 ## cannot be bought, so the player can see what to save for.
-func _refresh_shop(d: Dictionary) -> void:
-	var is_trader := String(d["kind"]) == "trader"
+func _refresh_shop(d: Dictionary, show_shop: bool) -> void:
+	var is_trader := show_shop and String(d["kind"]) == "trader"
 	(_insp["shop_head"] as Label).visible = is_trader
 	(_insp["shop_credits"] as Label).visible = is_trader
 	(_insp["shop_scroll"] as ScrollContainer).visible = is_trader

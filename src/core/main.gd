@@ -4882,6 +4882,7 @@ func get_people() -> Array:
 			opinion_names[member.agent_id()] = member.agent_name
 	if _trader != null and is_instance_valid(_trader):
 		opinion_names[_trader.agent_id()] = _trader.agent_name
+	Agent.register_opinion_names(opinion_names)
 	for guest in _guests:
 		if not is_instance_valid(guest):
 			continue
@@ -4913,6 +4914,7 @@ func get_people() -> Array:
 			"last_job": "",
 			"thought": guest.thought,
 			"relationships": Agent.relationships_for(guest.agent_id(), opinion_names),
+			"social_log": Agent.social_log_for(guest.agent_id(), opinion_names),
 			"powered": true,
 		})
 	for member in _staff:
@@ -4942,6 +4944,7 @@ func get_people() -> Array:
 			"last_job": member._last_job,
 			"thought": member.thought,
 			"relationships": [] if member.is_bot or member.is_for_sale else Agent.relationships_for(member.agent_id(), opinion_names),
+			"social_log": [] if member.is_bot or member.is_for_sale else Agent.social_log_for(member.agent_id(), opinion_names),
 			"powered": member._powered,
 			"priorities": member.get_job_priorities(),
 			"skills": member.get_skills(),
@@ -4986,6 +4989,7 @@ func get_people() -> Array:
 			"last_job": "",
 			"thought": "",
 			"relationships": [],
+			"social_log": [],
 			"powered": true,
 		})
 	for i in _rats.size():
@@ -5011,6 +5015,7 @@ func get_people() -> Array:
 			"last_job": "",
 			"thought": "",
 			"relationships": [],
+			"social_log": [],
 			"powered": true,
 		})
 	for cat in _cats:
@@ -5035,6 +5040,7 @@ func get_people() -> Array:
 			"last_job": "",
 			"thought": "",
 			"relationships": [],
+			"social_log": [],
 			"powered": true,
 			# For-sale cats show " · For sale" in the name (the old
 			# detail column is gone); a cat already owned shows none.
@@ -5068,6 +5074,7 @@ func get_people() -> Array:
 			"last_job": "",
 			"thought": _trader.thought,
 			"relationships": Agent.relationships_for(_trader.agent_id(), opinion_names),
+			"social_log": Agent.social_log_for(_trader.agent_id(), opinion_names),
 			"powered": true,
 			"stock": _trader_stock_display(),
 			"fuel_offer": trader_fuel_offer(),

@@ -3760,7 +3760,7 @@ func _thief_catch_check(price: int) -> bool:
 	if witness == null or randf() >= THIEF_CATCH_CHANCE:
 		return true
 	witness.say("Thief!")
-	add_opinion_ids(witness.agent_id(), agent_id(), -2)
+	add_opinion_ids(witness.agent_id(), agent_id(), -2, "Caught stealing")
 	if credits >= price * 2:
 		credits -= price * 2
 		spent += price * 2
@@ -4184,4 +4184,4 @@ func _note_served_by_staff() -> void:
 			best_dist = dist
 			best = member
 	if best != null:
-		add_opinion_toward(best, 1)
+		add_opinion_toward(best, 1, "Good service")

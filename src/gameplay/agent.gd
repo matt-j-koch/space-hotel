@@ -349,6 +349,15 @@ const BRAWL_TRIGGER_CHANCE := 0.25
 const BRAWL_PAIR_COOLDOWN := 60.0
 static var _opinions := {}  # "from_id:to_id" -> int
 static var _opinion_daily := {}  # "kind:from_id:to_id" -> true, cleared at midnight
+# Interaction log for the inspector Social tab (Matt, 2026-12-24):
+# agent_id -> Array of {other_id, other_name, delta, label}, oldest
+# first, capped. Names snapshot at record time (registry below,
+# fed by Main's people records and add_opinion_toward) so a log
+# line still names someone who has since departed; the live name
+# wins at read time when they are still aboard.
+const OPINION_LOG_CAP := 20
+static var _opinion_log := {}
+static var _opinion_names := {}  # agent_id -> display name
 static var _brawl_cooldown_until := {}  # "low_id:high_id" -> game-time seconds
 static var _brawl_outcome_done := {}  # pair key -> game-time seconds of outcome application
 static var _game_time := 0.0  # game seconds, advanced by Main each sim tick (speed-aware; wall clock is not)
@@ -373,29 +382,51 @@ static func opinion_between(from_id: int, to_id: int) -> int:
 	return int(_opinions.get(_opinion_key(from_id, to_id), 0))
 
 
-static func add_opinion_ids(from_id: int, to_id: int, delta: int) -> void:
+static func register_opinion_names(names: Dictionary) -> void:
+	for id_value in names.keys():
+		var display_name: String = String(names[id_value])
+		if not display_name.is_empty():
+			_opinion_names[int(id_value)] = display_name
+
+
+static func add_opinion_ids(from_id: int, to_id: int, delta: int, label: String = "") -> void:
 	if from_id == to_id or from_id < 0 or to_id < 0 or delta == 0:
 		return
 	var key := _opinion_key(from_id, to_id)
-	var value: int = clampi(int(_opinions.get(key, 0)) + delta, OPINION_MIN, OPINION_MAX)
+	var before: int = int(_opinions.get(key, 0))
+	var value: int = clampi(before + delta, OPINION_MIN, OPINION_MAX)
 	if value == 0:
 		_opinions.erase(key)
 	else:
 		_opinions[key] = value
+	# Log the delta that actually applied (clamping at +-20 can
+	# shrink it to nothing; a no-op earns no log line).
+	var applied: int = value - before
+	if applied != 0 and not label.is_empty():
+		var entries: Array = _opinion_log.get(from_id, [])
+		entries.append({"other_id": to_id, "other_name": String(_opinion_names.get(to_id, "")), "delta": applied, "label": label})
+		while entries.size() > OPINION_LOG_CAP:
+			entries.pop_front()
+		_opinion_log[from_id] = entries
 
 
 ## Once-per-day gated opinion (passive shared service, healing,
 ## slob mess, raider bond): returns true when it applied.
+const OPINION_DAILY_LABELS := {"shared": "Shared service", "heal": "Healed", "theft": "Witnessed stealing", "slob": "Slob mess", "raid": "Fought raiders together"}
+
+
 static func add_opinion_daily(kind: String, from_id: int, to_id: int, delta: int) -> bool:
 	var key := "%s:%s" % [kind, _opinion_key(from_id, to_id)]
 	if _opinion_daily.has(key):
 		return false
 	_opinion_daily[key] = true
-	add_opinion_ids(from_id, to_id, delta)
+	add_opinion_ids(from_id, to_id, delta, String(OPINION_DAILY_LABELS.get(kind, kind)))
 	return true
 
 
 static func clear_opinion_agent(agent_id_value: int) -> void:
+	_opinion_log.erase(agent_id_value)
+	_opinion_names.erase(agent_id_value)
 	for key in _opinions.keys():
 		var parts: PackedStringArray = String(key).split(":")
 		if parts.size() == 2 and (int(parts[0]) == agent_id_value or int(parts[1]) == agent_id_value):
@@ -416,10 +447,10 @@ static func opinion_tier_name(value: int) -> String:
 	return "Hostile"
 
 
-## Top 2 and bottom 2 relationships for the inspector, as
-## [{name, value, tier}], positives first. names: id -> display name
-## for agents currently aboard (Main builds it); entries whose other
-## side is not aboard are skipped.
+## Full relationship list for the inspector Social tab, as
+## [{name, value, tier}] sorted best first. names: id -> display
+## name for agents currently aboard (Main builds it); entries
+## whose other side is not aboard are skipped.
 static func relationships_for(agent_id_value: int, names: Dictionary) -> Array:
 	var rows: Array = []
 	for key in _opinions.keys():
@@ -434,16 +465,22 @@ static func relationships_for(agent_id_value: int, names: Dictionary) -> Array:
 			continue
 		rows.append({"name": String(names[other_id]), "value": value, "tier": opinion_tier_name(value)})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["value"]) > int(b["value"]))
+	return rows
+
+
+## Recent interaction log for the Social tab, newest first, as
+## [{name, delta, label}]. Live name wins; the record-time
+## snapshot covers people who have since departed.
+static func social_log_for(agent_id_value: int, names: Dictionary) -> Array:
+	var entries: Array = _opinion_log.get(agent_id_value, [])
 	var out: Array = []
-	for i in mini(2, rows.size()):
-		if int(rows[i]["value"]) > 0:
-			out.append(rows[i])
-	var bottom: Array = []
-	for i in range(rows.size() - 1, -1, -1):
-		if int(rows[i]["value"]) < 0 and bottom.size() < 2:
-			bottom.append(rows[i])
-	bottom.reverse()
-	out.append_array(bottom)
+	for i in range(entries.size() - 1, -1, -1):
+		var entry: Dictionary = entries[i]
+		var other_id := int(entry.get("other_id", -1))
+		var display_name: String = String(names.get(other_id, String(entry.get("other_name", ""))))
+		if display_name.is_empty():
+			display_name = "Someone"
+		out.append({"name": display_name, "delta": int(entry.get("delta", 0)), "label": String(entry.get("label", ""))})
 	return out
 
 
@@ -457,6 +494,12 @@ static func opinion_midnight(aboard_ids: Array) -> void:
 	var keep := {2000: true}
 	for id_value in aboard_ids:
 		keep[int(id_value)] = true
+	for id_value in _opinion_log.keys():
+		if not keep.has(int(id_value)):
+			_opinion_log.erase(id_value)
+	for id_value in _opinion_names.keys():
+		if not keep.has(int(id_value)):
+			_opinion_names.erase(id_value)
 	for key in _opinions.keys():
 		var parts: PackedStringArray = String(key).split(":")
 		if parts.size() != 2 or not keep.has(int(parts[0])) or not keep.has(int(parts[1])):
@@ -489,9 +532,10 @@ func opinion_of(other: Agent) -> int:
 	return opinion_between(agent_id(), other.agent_id())
 
 
-func add_opinion_toward(other: Agent, delta: int) -> void:
+func add_opinion_toward(other: Agent, delta: int, label: String = "") -> void:
 	if opinion_eligible() and other.opinion_eligible():
-		add_opinion_ids(agent_id(), other.agent_id(), delta)
+		register_opinion_names({agent_id(): agent_name, other.agent_id(): other.agent_name})
+		add_opinion_ids(agent_id(), other.agent_id(), delta, label)
 
 
 ## Brawl gate by pairing (Matt, 2026-12-23): brawler-brawler any
@@ -532,9 +576,9 @@ func finish_brawl_outcome(partner: Agent) -> void:
 	for side in [self, partner]:
 		var other: Agent = partner if side == self else self
 		if side.is_brawler():
-			add_opinion_ids(side.agent_id(), other.agent_id(), 2)
+			add_opinion_ids(side.agent_id(), other.agent_id(), 2, "Good fight")
 		else:
-			add_opinion_ids(side.agent_id(), other.agent_id(), -3)
+			add_opinion_ids(side.agent_id(), other.agent_id(), -3, "Forced fight")
 		side.apply_brawl_reward()
 
 
@@ -2133,13 +2177,14 @@ func _finish_chat() -> void:
 	_apply_chat_outcome(good, glyph)
 	partner._apply_chat_outcome(good, glyph)
 	var opinion_delta: int = OPINION_CHAT_GOOD if good else OPINION_CHAT_BAD
-	add_opinion_toward(partner, opinion_delta)
-	partner.add_opinion_toward(self, opinion_delta)
+	var chat_label := "Good chat" if good else "Bad chat"
+	add_opinion_toward(partner, opinion_delta, chat_label)
+	partner.add_opinion_toward(self, opinion_delta, chat_label)
 	if not good and mini(opinion_of(partner), partner.opinion_of(self)) <= -6 and randf() < OPINION_INSULT_CHANCE:
 		# Insult escalation: a bad chat at Dislike or below can
 		# turn personal. Extra opinion hit both ways, angry glyph.
-		add_opinion_toward(partner, OPINION_INSULT_EXTRA)
-		partner.add_opinion_toward(self, OPINION_INSULT_EXTRA)
+		add_opinion_toward(partner, OPINION_INSULT_EXTRA, "Insult")
+		partner.add_opinion_toward(self, OPINION_INSULT_EXTRA, "Insult")
 		glyph = "angry"
 		say("Enough!")
 	for agent in [self, partner]:

@@ -2948,7 +2948,7 @@ func _finish_work() -> void:
 			var thrower_id := int(_tantrum_smashed[smashed_key])
 			_tantrum_smashed.erase(smashed_key)
 			if opinion_eligible():
-				add_opinion_ids(agent_id(), thrower_id, -2)
+				add_opinion_ids(agent_id(), thrower_id, -2, "Repaired tantrum damage")
 	elif job["kind"] == "fix":
 		# A door or wall repair: rebuild the door (5cr) or repair
 		# the wall (2cr). The cost is charged by Main from the job
