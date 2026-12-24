@@ -118,6 +118,7 @@ func spawn_at(cell: Vector2i, raider_weapon: int, wall: Vector2i = NONE_CELL, en
 	_ship_entry = entry
 	weapon = raider_weapon
 	position = _cell_centre(cell)
+	reset_physics_interpolation()  # spawn placement: no glide from origin
 	_rebuild_nav()
 	_decide()
 	add_to_group("raiders")

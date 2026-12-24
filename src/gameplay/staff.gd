@@ -590,6 +590,7 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 func spawn_at(cell: Vector2i) -> void:
 	_current_cell = cell
 	position = _cell_centre(cell)
+	reset_physics_interpolation()  # spawn placement: no glide from origin
 	_rebuild_nav()
 	_claim_tile_only(cell)
 	# Staff arrive with all needs full, so a new hire goes straight

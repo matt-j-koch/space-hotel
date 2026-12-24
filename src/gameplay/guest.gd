@@ -700,6 +700,7 @@ func set_group(group_id: int, partner: Guest) -> void:
 func spawn_at(cell: Vector2i, stay_override: float = -1.0) -> void:
 	_current_cell = cell
 	position = _cell_centre(cell)
+	reset_physics_interpolation()  # spawn placement: no glide from origin
 	_rebuild_nav()  # force this tile traversable, even if it is vacuum
 	# Arriving guests step off a shuttle into the airlock room, so
 	# they claim the floor tile they are standing on. There is no

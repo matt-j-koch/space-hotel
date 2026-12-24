@@ -140,6 +140,7 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 func spawn_at(cell: Vector2i) -> void:
 	_current_cell = cell
 	position = _cell_centre(cell)
+	reset_physics_interpolation()  # spawn placement: no glide from origin
 	_rebuild_nav()  # force this tile traversable, even if it is vacuum
 	# The trader stands in the cargo dock selling, so they claim
 	# the floor tile they are standing on.
