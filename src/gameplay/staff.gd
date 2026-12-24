@@ -490,6 +490,10 @@ func _move_speed() -> float:
 ## suited only — the border ring and scaffolding in space. Deep
 ## space is solid even suited. See _staff_walkable for the
 ## as-if-suited form the job-spot searches use before suit-up.
+func _nav_key() -> String:
+	return "staff_suited" if _suited else "staff"
+
+
 func _is_nav_walkable(c: Vector2i) -> bool:
 	return _staff_walkable(c, _suited)
 

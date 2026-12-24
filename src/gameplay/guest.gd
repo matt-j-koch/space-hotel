@@ -531,6 +531,10 @@ func _is_stolen_use(price: int) -> bool:
 
 
 ## Guests path only through air: no staff doors, no vacuum.
+func _nav_key() -> String:
+	return "guest"
+
+
 func _is_nav_walkable(c: Vector2i) -> bool:
 	return _is_guest_walkable(c)
 
@@ -3369,7 +3373,7 @@ func _tick_breath_check(delta: float) -> void:
 		return
 	_breath_timer = 0.5
 	if _breathable_signature() != _breath_sig:
-		_rebuild_nav()
+		_rebuild_nav(true)
 		_validate_path()
 
 
@@ -4072,7 +4076,7 @@ func _on_rooms_changed() -> void:
 	# machine toggles, wear, repair and mess only relabel rooms
 	# and no longer emit rooms_changed, so this is not the old
 	# hot path in another coat.
-	_rebuild_nav()
+	_rebuild_nav(true)
 	_validate_path()
 
 

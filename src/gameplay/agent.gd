@@ -244,6 +244,12 @@ var _grid: StationGrid
 var _rooms: RoomMap
 var _reservations: PoiReservations
 var _astar := AStarGrid2D.new()
+# Shared nav (Matt, 2026-12-23): one AStarGrid2D per walkability
+# class instead of per agent. Entry: {astar, built, frame,
+# refresh_frame, refresh_hash, components, comp_dirty}.
+static var _shared_navs := {}
+static var _nav_epochs := {}  # grid instance id -> change counter; class grids nobody uses go stale and rebuild on next use
+var _nav_entry := {}
 
 var _path: Array[Vector2i] = []
 var _path_index := 0
@@ -633,6 +639,11 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 	var out: Array[Vector2i] = []
 	if _grid == null or not _grid.in_bounds(target):
 		return out
+	var entry := _ensure_shared_nav()
+	if bool(entry.get("built", false)) and int(entry.get("epoch", -1)) != int(_nav_epochs.get(_grid.get_instance_id(), 0)):
+		_rebuild_nav(true)
+	if not _component_reachable(target):
+		return out
 	# Machines are solid for routing, but the destination may be
 	# one — a bed to lie on, a chair to sit on. Open a machine
 	# destination just for this path, then close it again, so the
@@ -753,9 +764,77 @@ func _melee_approach(target, partner_targeting_me: bool, delta: float) -> int:
 	return MELEE_APPROACH
 
 
-func _rebuild_nav() -> void:
+func _nav_key() -> String:
+	return "agent"
+
+
+func _ensure_shared_nav() -> Dictionary:
+	if _grid == null:
+		return _nav_entry
+	var key := str(_grid.get_instance_id()) + ":" + _nav_key()
+	if not _shared_navs.has(key):
+		_shared_navs[key] = {"astar": AStarGrid2D.new(), "built": false, "frame": -1, "refresh_frame": -1, "refresh_hash": 0, "components": PackedInt32Array(), "comp_dirty": true, "epoch": -1}
+	_nav_entry = _shared_navs[key]
+	_astar = _nav_entry["astar"]
+	return _nav_entry
+
+
+## Region-level reachability: connected-component labels over the
+## shared nav, rebuilt lazily only after nav changes (dirty flag).
+## Exact pre-check: only rejects when both endpoints are walkable
+## and in different components; solid endpoints (machine target,
+## vacuum current tile) fall through to A* as before.
+func _component_reachable(target: Vector2i) -> bool:
+	if _nav_entry.is_empty() or not bool(_nav_entry.get("built", false)):
+		return true
+	if _astar.is_point_solid(_current_cell) or _astar.is_point_solid(target):
+		return true
+	if bool(_nav_entry["comp_dirty"]):
+		_rebuild_components()
+	var comps: PackedInt32Array = _nav_entry["components"]
+	if comps.size() != _grid.size.x * _grid.size.y:
+		return true
+	return comps[_current_cell.y * _grid.size.x + _current_cell.x] == comps[target.y * _grid.size.x + target.x]
+
+
+func _rebuild_components() -> void:
+	var w := _grid.size.x
+	var h := _grid.size.y
+	var comps := PackedInt32Array()
+	comps.resize(w * h)
+	comps.fill(-1)
+	var label := 0
+	for y in h:
+		for x in w:
+			var start := Vector2i(x, y)
+			if comps[y * w + x] != -1 or _astar.is_point_solid(start):
+				continue
+			var stack: Array[Vector2i] = [start]
+			comps[y * w + x] = label
+			while not stack.is_empty():
+				var c: Vector2i = stack.pop_back()
+				for d in DIRS:
+					var n: Vector2i = c + d
+					if not _grid.in_bounds(n):
+						continue
+					if comps[n.y * w + n.x] != -1 or _astar.is_point_solid(n):
+						continue
+					comps[n.y * w + n.x] = label
+					stack.append(n)
+			label += 1
+	_nav_entry["components"] = comps
+	_nav_entry["comp_dirty"] = false
+
+
+func _rebuild_nav(force: bool = false) -> void:
 	if _grid == null:
 		return
+	var entry := _ensure_shared_nav()
+	var frame := Engine.get_process_frames()
+	if bool(entry["built"]) and int(entry["epoch"]) == int(_nav_epochs.get(_grid.get_instance_id(), 0)) and (int(entry["frame"]) == frame or not force):
+		_after_nav_rebuild()
+		return
+	entry["frame"] = frame
 	_astar.region = Rect2i(Vector2i.ZERO, _grid.size)
 	_astar.cell_size = Vector2(TILE_SIZE, TILE_SIZE)
 	# Diagonal movement (Matt, 2026-12-20): ONLY_IF_NO_OBSTACLES
@@ -776,11 +855,11 @@ func _rebuild_nav() -> void:
 		for x in _grid.size.x:
 			var c := Vector2i(x, y)
 			_astar.set_point_solid(c, not _is_nav_walkable(c))
-	# The agent's own tile is always traversable, so it can
-	# flee a room that just lost air even though that tile
-	# is now solid.
-	if _grid.in_bounds(_current_cell):
-		_astar.set_point_solid(_current_cell, false)
+	# No per-agent own-tile forcing on a shared grid: _path_to
+	# opens the current tile temporarily for each query.
+	entry["built"] = true
+	entry["epoch"] = int(_nav_epochs.get(_grid.get_instance_id(), 0))
+	entry["comp_dirty"] = true
 	_after_nav_rebuild()
 
 
@@ -812,14 +891,27 @@ func _nav_refresh_cells(cells: Array) -> Array:
 func _refresh_nav_cells(cells: Array) -> void:
 	if _grid == null:
 		return
+	var entry := _ensure_shared_nav()
+	if not bool(entry["built"]):
+		_rebuild_nav(true)
+		return
+	# Every agent of a class gets the same signal; refresh the
+	# shared grid once per frame per cell set.
+	var frame := Engine.get_process_frames()
+	var hash_value := hash(cells)
+	if int(entry["refresh_frame"]) == frame and int(entry["refresh_hash"]) == hash_value:
+		_after_nav_rebuild()
+		return
+	entry["refresh_frame"] = frame
+	entry["refresh_hash"] = hash_value
+	var gid := _grid.get_instance_id()
+	_nav_epochs[gid] = int(_nav_epochs.get(gid, 0)) + 1
+	entry["epoch"] = _nav_epochs[gid]
 	for c in _nav_refresh_cells(cells):
 		var cell: Vector2i = c
 		if _grid.in_bounds(cell):
 			_astar.set_point_solid(cell, not _is_nav_walkable(cell))
-	# The agent's own tile is always traversable, so it can flee a
-	# room that just lost air even though that tile is now solid.
-	if _grid.in_bounds(_current_cell):
-		_astar.set_point_solid(_current_cell, false)
+	entry["comp_dirty"] = true
 	_after_nav_rebuild()
 
 

@@ -52,6 +52,10 @@ var _food_room: RoomMap.Room = null  # room the cached food-room verdict belongs
 var _in_food_room := false  # cached: _food_room contains a FOOD_MACHINES machine
 var _current_cell := Vector2i(-1, -1)
 var _astar := AStarGrid2D.new()
+# Shared nav per species (Matt, 2026-12-23): one grid, frame-deduped refresh/rebuild.
+static var _shared_nav := {}
+static var _nav_epoch := 0
+var _nav_entry := {}
 var _path: Array[Vector2i] = []
 var _path_index := 0
 var _path_visible := false  # path polyline drawn only while double-click focused (camera follow, Matt 2026-12-20); Main toggles via set_path_visible
@@ -205,7 +209,7 @@ func _tick_breath_check(delta: float) -> void:
 		return
 	_breath_timer = 0.5
 	if _breathable_signature() != _breath_sig:
-		_rebuild_nav()
+		_rebuild_nav(true)
 		_validate_path()
 
 
@@ -318,6 +322,9 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 		return path
 	if _astar.is_point_solid(target):
 		return path
+	# Shared grid: open own tile only for this query (flee vacuum).
+	var current_was_solid := _astar.is_point_solid(_current_cell)
+	_astar.set_point_solid(_current_cell, false)
 	# get_id_path returns cell coordinates as Vector2 values, so
 	# each one must be converted to Vector2i: appending a Vector2
 	# to an Array[Vector2i] does not convert it, and the path came
@@ -328,6 +335,8 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 	# Guest and staff already convert (see their _path_to); the
 	# rat was missing it.
 	var raw := _astar.get_id_path(_current_cell, target)
+	if current_was_solid:
+		_astar.set_point_solid(_current_cell, true)
 	if raw.is_empty():
 		return path
 	for p in raw:
@@ -337,9 +346,26 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 	return path
 
 
-func _rebuild_nav() -> void:
+func _ensure_shared_nav() -> Dictionary:
+	if _grid == null:
+		return _nav_entry
+	var key := str(_grid.get_instance_id())
+	if not _shared_nav.has(key):
+		_shared_nav[key] = {"astar": AStarGrid2D.new(), "built": false, "frame": -1, "refresh_frame": -1, "refresh_hash": 0, "epoch": -1}
+	_nav_entry = _shared_nav[key]
+	_astar = _nav_entry["astar"]
+	return _nav_entry
+
+
+func _rebuild_nav(force: bool = false) -> void:
 	if _grid == null:
 		return
+	var entry := _ensure_shared_nav()
+	var frame := Engine.get_process_frames()
+	if bool(entry["built"]) and int(entry["epoch"]) == _nav_epoch and (int(entry["frame"]) == frame or not force):
+		_breath_sig = _breathable_signature()
+		return
+	entry["frame"] = frame
 	_astar.region = Rect2i(Vector2i.ZERO, _grid.size)
 	_astar.cell_size = Vector2(TILE_SIZE, TILE_SIZE)
 	# Diagonal movement (Matt, 2026-12-20): ONLY_IF_NO_OBSTACLES
@@ -353,10 +379,8 @@ func _rebuild_nav() -> void:
 		for x in _grid.size.x:
 			var c := Vector2i(x, y)
 			_astar.set_point_solid(c, not _is_rat_walkable(c))
-	# The rat's own tile is always traversable, so it can flee a
-	# room that just lost air even though that tile is now solid.
-	if _grid.in_bounds(_current_cell):
-		_astar.set_point_solid(_current_cell, false)
+	entry["built"] = true
+	entry["epoch"] = _nav_epoch
 	_breath_sig = _breathable_signature()
 
 
@@ -409,14 +433,23 @@ func _on_tiles_changed(cells: Array) -> void:
 func _refresh_nav_cells(cells: Array) -> void:
 	if _grid == null:
 		return
+	var entry := _ensure_shared_nav()
+	if not bool(entry["built"]):
+		_rebuild_nav(true)
+		return
+	var frame := Engine.get_process_frames()
+	var hash_value := hash(cells)
+	if int(entry["refresh_frame"]) == frame and int(entry["refresh_hash"]) == hash_value:
+		_breath_sig = _breathable_signature()
+		return
+	entry["refresh_frame"] = frame
+	entry["refresh_hash"] = hash_value
+	_nav_epoch += 1
+	entry["epoch"] = _nav_epoch
 	for c in cells:
 		var cell: Vector2i = c
 		if _grid.in_bounds(cell):
 			_astar.set_point_solid(cell, not _is_rat_walkable(cell))
-	# The rat's own tile is always traversable, so it can flee a
-	# room that just lost air even though that tile is now solid.
-	if _grid.in_bounds(_current_cell):
-		_astar.set_point_solid(_current_cell, false)
 	_breath_sig = _breathable_signature()
 
 
@@ -428,7 +461,7 @@ func _on_machines_changed(cells: Array) -> void:
 
 func _on_rooms_changed() -> void:
 	_food_room = null  # room objects are rebuilt; the cached verdict's room is stale
-	_rebuild_nav()
+	_rebuild_nav(true)
 	_validate_path()
 
 
