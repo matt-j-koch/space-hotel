@@ -96,9 +96,14 @@ const ICON_SPEED_3 := preload("res://assets/icons/speed_3.png")
 # clips — the cluster just widens into the empty
 # middle for as long as that value shows.
 const FIRST_BOX_W := 300
-# Equal grid columns inside it (Matt, 2026-12-24):
-# margins 16 + 3 x 92 + 2 x 4 separation = 300.
-const FIRST_BOX_COL_W := 92
+# Unequal grid columns inside it (Matt, 2026-12-24):
+# Time column wide enough for "Day 12: 11PM" at the
+# full 15pt value font (icon 16 + sep 4 + ~104 text
+# = 124, so 128); Speed/Power and Credits narrower.
+# margins 16 + 128 + 75 + 73 + 2 x 4 separation = 300.
+const FIRST_BOX_COL1_W := 128
+const FIRST_BOX_COL2_W := 75
+const FIRST_BOX_COL3_W := 73
 const FIRST_BOX_COL_SEP := 4
 const FIRST_BOX_MARGIN := 8
 const SECOND_BOX_W := 300
@@ -508,9 +513,10 @@ func _build_bar() -> void:
 	first.add_theme_constant_override("margin_left", FIRST_BOX_MARGIN)
 	first.add_theme_constant_override("margin_right", FIRST_BOX_MARGIN)
 	var first_rows := _column(first)
-	# Equal-width grid (Matt, 2026-12-24): content-width
-	# columns left Rep/Power/Credits unevenly spaced.
-	# Three fixed 92px columns, rows aligned:
+	# Fixed unequal grid (Matt, 2026-12-24): content-width
+	# columns left Rep/Power/Credits unevenly spaced, and
+	# equal columns squeezed Time. Column widths fit
+	# their contents; rows aligned:
 	#   Time       Speed     (blank)
 	#   Rep        Power     Credits
 	#   Shuttle (full width, below the grid)
@@ -522,16 +528,14 @@ func _build_bar() -> void:
 	first_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	first_cols.size_flags_stretch_ratio = 2.0
 	first_rows.add_child(first_cols)
-	# 12pt so "Day 1: 8AM" fits the 92px cell (icon 16
-	# + sep 4 + ~69px text); two-digit days will clip.
-	_time_value = _icon_pair(first_cols, ICON_TIME, "Time", false, FIRST_BOX_COL_W, 12)
+	_time_value = _icon_pair(first_cols, ICON_TIME, "Time", false, FIRST_BOX_COL1_W)
 	# No avg-satisfaction row (Matt, 2026-12-20): it is
 	# the second line of the reputation icon's tooltip,
 	# filled live in refresh(); keep_icon stores the
 	# icon rect so refresh can rewrite the tooltip.
 	var speed_row := HBoxContainer.new()
 	speed_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_row.custom_minimum_size.x = FIRST_BOX_COL_W
+	speed_row.custom_minimum_size.x = FIRST_BOX_COL2_W
 	speed_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	speed_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	first_cols.add_child(speed_row)
@@ -543,14 +547,14 @@ func _build_bar() -> void:
 	_speed_button.tooltip_text = "Game speed: 1x (click to cycle)"
 	var blank := Control.new()
 	blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blank.custom_minimum_size.x = FIRST_BOX_COL_W
+	blank.custom_minimum_size.x = FIRST_BOX_COL3_W
 	blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	blank.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	first_cols.add_child(blank)
 	_rep_value = _icon_pair(first_cols, ICON_REPUTATION,
-		"Reputation\nAvg guest satisfaction: --", true, FIRST_BOX_COL_W)
-	_power_value = _icon_pair(first_cols, ICON_POWER, "Power", false, FIRST_BOX_COL_W)
-	_credits_value = _icon_pair(first_cols, ICON_CREDITS, "Credits", false, FIRST_BOX_COL_W)
+		"Reputation\nAvg guest satisfaction: --", true, FIRST_BOX_COL1_W)
+	_power_value = _icon_pair(first_cols, ICON_POWER, "Power", false, FIRST_BOX_COL2_W)
+	_credits_value = _icon_pair(first_cols, ICON_CREDITS, "Credits", false, FIRST_BOX_COL3_W)
 	_arrival_value = _icon_pair(first_rows, ICON_SHUTTLE, "Shuttles")
 
 	# Second box, one column (Matt, 2026-12-20), no
@@ -1184,7 +1188,7 @@ func _icon_pair(parent: Container, icon: Texture2D, tooltip: String,
 	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	if cell_width > 0:
 		# Fixed grid cell: icon+value left-aligned inside
-		# an equal-width column (Matt, 2026-12-24).
+		# its fixed column (Matt, 2026-12-24).
 		row.custom_minimum_size.x = cell_width
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(row)
