@@ -4747,7 +4747,3 @@ func _name_label_text() -> String:
 	if is_bot:
 		return agent_name
 	return super._name_label_text()
-
-
-
-
