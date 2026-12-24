@@ -96,14 +96,16 @@ const ICON_SPEED_3 := preload("res://assets/icons/speed_3.png")
 # clips — the cluster just widens into the empty
 # middle for as long as that value shows.
 const FIRST_BOX_W := 300
-# Unequal grid columns inside it (Matt, 2026-12-24):
-# Time column wide enough for "Day 12: 11PM" at the
-# full 15pt value font (icon 16 + sep 4 + ~104 text
-# = 124, so 128); Speed/Power and Credits narrower.
-# margins 16 + 128 + 75 + 73 + 2 x 4 separation = 300.
-const FIRST_BOX_COL1_W := 128
-const FIRST_BOX_COL2_W := 75
-const FIRST_BOX_COL3_W := 73
+# Independent rows inside it (Matt, 2026-12-24): no
+# shared grid, so Time's width cannot push the row
+# below around. Row 1 is Time at its own width (128
+# fits "Day 12: 11PM" at the full 15pt value font:
+# icon 16 + sep 4 + ~104 text = 124) beside Speed.
+# Row 2 is Rep/Power/Credits in three equal columns
+# spanning the inner width: margins 16 + 3 x 92 +
+# 2 x 4 separation = 300. Row 3 is Shuttle full width.
+const FIRST_BOX_TIME_W := 128
+const FIRST_BOX_ROW2_COL_W := 92
 const FIRST_BOX_COL_SEP := 4
 const FIRST_BOX_MARGIN := 8
 const SECOND_BOX_W := 300
@@ -497,66 +499,48 @@ func _build_bar() -> void:
 	groups.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(groups)
 
-	# First box (Matt, 2026-12-20), no title:
-	# Time/Reputation beside Credits/Power, both columns
-	# at content width so Credits/Power sit left next to
-	# Time/Reputation, and the Shuttles row spans the
-	# full box width underneath both columns — the long
-	# shuttle text runs under Credits/Power (where the
-	# blank third cell was) instead of an expanding
-	# first column pushing Credits/Power to the right
-	# edge with dead space between. The two-column block
-	# takes two thirds of the height (stretch ratio 2
-	# against the shuttle row's 1), so the three row
-	# bands stay even with the second box and chips.
+	# First box (Matt, 2026-12-20; independent rows
+	# 2026-12-24), no title. Three rows, each sized on
+	# its own — no shared grid columns, so Time's width
+	# cannot move anything below it:
+	#   Time       Speed
+	#   Rep        Power     Credits   (equal thirds)
+	#   Shuttle    (full width)
+	# Each row expands vertically, so the three bands
+	# stay even with the second box and chips.
 	var first := _box(groups, FIRST_BOX_W)
 	first.add_theme_constant_override("margin_left", FIRST_BOX_MARGIN)
 	first.add_theme_constant_override("margin_right", FIRST_BOX_MARGIN)
 	var first_rows := _column(first)
-	# Fixed unequal grid (Matt, 2026-12-24): content-width
-	# columns left Rep/Power/Credits unevenly spaced, and
-	# equal columns squeezed Time. Column widths fit
-	# their contents; rows aligned:
-	#   Time       Speed     (blank)
-	#   Rep        Power     Credits
-	#   Shuttle (full width, below the grid)
-	var first_cols := GridContainer.new()
-	first_cols.columns = 3
-	first_cols.add_theme_constant_override("h_separation", FIRST_BOX_COL_SEP)
-	first_cols.add_theme_constant_override("v_separation", 2)
-	first_cols.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	first_cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	first_cols.size_flags_stretch_ratio = 2.0
-	first_rows.add_child(first_cols)
-	_time_value = _icon_pair(first_cols, ICON_TIME, "Time", false, FIRST_BOX_COL1_W)
-	# No avg-satisfaction row (Matt, 2026-12-20): it is
-	# the second line of the reputation icon's tooltip,
-	# filled live in refresh(); keep_icon stores the
-	# icon rect so refresh can rewrite the tooltip.
-	var speed_row := HBoxContainer.new()
-	speed_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	speed_row.custom_minimum_size.x = FIRST_BOX_COL2_W
-	speed_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	speed_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	first_cols.add_child(speed_row)
-	_speed_button = _button(speed_row, "", _on_speed_cycle)
+	var first_row1 := HBoxContainer.new()
+	first_row1.add_theme_constant_override("separation", 8)
+	first_row1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	first_row1.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	first_rows.add_child(first_row1)
+	_time_value = _icon_pair(first_row1, ICON_TIME, "Time", false, FIRST_BOX_TIME_W)
+	# Time keeps its own width; Speed sits beside it
+	# rather than being pushed to the right edge.
+	_time_value.get_parent().size_flags_horizontal = Control.SIZE_FILL
+	_speed_button = _button(first_row1, "", _on_speed_cycle)
 	_speed_button.flat = true
 	_speed_button.icon = ICON_SPEED_1
 	_speed_button.custom_minimum_size = Vector2(28, 24)
 	_speed_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_speed_button.tooltip_text = "Game speed: 1x (click to cycle)"
-	var blank := Control.new()
-	blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	blank.custom_minimum_size.x = FIRST_BOX_COL3_W
-	blank.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	blank.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	first_cols.add_child(blank)
-	_rep_value = _icon_pair(first_cols, ICON_REPUTATION,
-		"Reputation\nAvg guest satisfaction: --", true, FIRST_BOX_COL1_W)
-	_power_value = _icon_pair(first_cols, ICON_POWER, "Power", false, FIRST_BOX_COL2_W)
-	_credits_value = _icon_pair(first_cols, ICON_CREDITS, "Credits", false, FIRST_BOX_COL3_W)
+	# No avg-satisfaction row (Matt, 2026-12-20): it is
+	# the second line of the reputation icon's tooltip,
+	# filled live in refresh(); keep_icon stores the
+	# icon rect so refresh can rewrite the tooltip.
+	var first_row2 := HBoxContainer.new()
+	first_row2.add_theme_constant_override("separation", FIRST_BOX_COL_SEP)
+	first_row2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	first_row2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	first_rows.add_child(first_row2)
+	_rep_value = _icon_pair(first_row2, ICON_REPUTATION,
+		"Reputation\nAvg guest satisfaction: --", true, FIRST_BOX_ROW2_COL_W)
+	_power_value = _icon_pair(first_row2, ICON_POWER, "Power", false, FIRST_BOX_ROW2_COL_W)
+	_credits_value = _icon_pair(first_row2, ICON_CREDITS, "Credits", false, FIRST_BOX_ROW2_COL_W)
 	_arrival_value = _icon_pair(first_rows, ICON_SHUTTLE, "Shuttles")
-
 	# Second box, one column (Matt, 2026-12-20), no
 	# title: Tool, Jobs, View stacked. Rows expand
 	# vertically over the box height, labels centred.
