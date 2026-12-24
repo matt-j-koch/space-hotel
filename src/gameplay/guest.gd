@@ -419,7 +419,7 @@ var archetype: int = Archetype.TRADER
 var purpose: int = Purpose.DINER
 var satisfaction := 50.0
 var _sat_ledger: Dictionary = {}  # satisfaction label String -> total float moved (amount * sensitivity); subtotals add up to the satisfaction change except where the 0-100 clamp cut a gain or penalty short
-var _sat_recent: Array = []  # recent entries, oldest first: {"label": String, "amount": float} post-sensitivity; consecutive same-label changes coalesce (ambient drains tick every 0.5s and would flood the list), capped at SAT_RECENT_CAP
+var _sat_recent: Array = []  # recent entries, oldest first: {"label": String, "amount": float} post-sensitivity; same-label changes aggregate into one running entry (ambient drains and repeated penalties would flood the list), capped at SAT_RECENT_CAP
 var credits := 100
 var spent := 0
 var state: int = State.IDLE
@@ -1451,7 +1451,7 @@ func _use_sat_label() -> String:
 ## into separately-labelled entries ({"label", "amount"} dicts
 ## summing to `amount`): a meal and its room bonus read as two
 ## RimWorld thoughts, but satisfaction still moves once.
-func _add_satisfaction(amount: float, reason: String, label: String = "", components: Array = [], ambient: bool = false) -> void:
+func _add_satisfaction(amount: float, reason: String, label: String = "", components: Array = []) -> void:
 	var scaled: float = amount * _sensitivity
 	var before := satisfaction
 	satisfaction = clampf(satisfaction + scaled, 0.0, 100.0)
@@ -1461,7 +1461,7 @@ func _add_satisfaction(amount: float, reason: String, label: String = "", compon
 	# above, so splitting entries cannot change the total or
 	# the clamp behaviour.
 	if components.is_empty():
-		_record_sat_entry(label if not label.is_empty() else reason, scaled, ambient)
+		_record_sat_entry(label if not label.is_empty() else reason, scaled)
 	else:
 		for component in components:
 			var entry: Dictionary = component
@@ -1474,33 +1474,30 @@ func _add_satisfaction(amount: float, reason: String, label: String = "", compon
 
 
 ## Record one ledger entry: per-label total plus the recent
-## list. Ambient (continuous tick) sources aggregate into a
-## single running entry per label wherever it sits in the
-## list, moved to the top on each tick — interleaved ambient
-## sources (Happy company / Light sleeper disturbed) used to
-## flood the list with alternating fractional lines because
-## only consecutive same-label entries coalesced (Matt's
-## screenshot, 2026-12-23). Discrete events stay separate
-## entries, coalescing only when consecutive. Zero entries
-## are skipped. Totals and net are unaffected: _sat_ledger
-## accumulates every amount either way.
-func _record_sat_entry(entry_label: String, scaled_amount: float, ambient: bool = false) -> void:
+## list. Every source aggregates into a single running entry
+## per label wherever it sits in the list, moved to the top
+## on each occurrence — ambient ticks interleaving (Happy
+## company / Light sleeper disturbed, Matt's screenshot
+## 2026-12-23) and repeated discrete penalties (the
+## no-facility penalty every 10s, "No private food free" x4,
+## 2026-12-24) both used to flood the list with duplicate
+## lines when only consecutive same-label entries coalesced.
+## One line per cause, ordered by latest occurrence, like a
+## RimWorld thoughts list. Zero entries are skipped. Totals
+## and net are unaffected: _sat_ledger accumulates every
+## amount either way.
+func _record_sat_entry(entry_label: String, scaled_amount: float) -> void:
 	if is_zero_approx(scaled_amount):
 		return
 	_sat_ledger[entry_label] = float(_sat_ledger.get(entry_label, 0.0)) + scaled_amount
-	if ambient:
-		for i in _sat_recent.size():
-			var existing: Dictionary = _sat_recent[i]
-			if bool(existing.get("ambient", false)) and String(existing["label"]) == entry_label:
-				existing["amount"] = float(existing["amount"]) + scaled_amount
-				_sat_recent.remove_at(i)
-				_sat_recent.append(existing)
-				return
-		_sat_recent.append({"label": entry_label, "amount": scaled_amount, "ambient": true})
-	elif not _sat_recent.is_empty() and String(_sat_recent[-1]["label"]) == entry_label and not bool(_sat_recent[-1].get("ambient", false)):
-		_sat_recent[-1]["amount"] = float(_sat_recent[-1]["amount"]) + scaled_amount
-	else:
-		_sat_recent.append({"label": entry_label, "amount": scaled_amount})
+	for i in _sat_recent.size():
+		var existing: Dictionary = _sat_recent[i]
+		if String(existing["label"]) == entry_label:
+			existing["amount"] = float(existing["amount"]) + scaled_amount
+			_sat_recent.remove_at(i)
+			_sat_recent.append(existing)
+			return
+	_sat_recent.append({"label": entry_label, "amount": scaled_amount})
 	while _sat_recent.size() > SAT_RECENT_CAP:
 		_sat_recent.pop_front()
 
@@ -1607,7 +1604,7 @@ func _tick_needs(delta: float) -> void:
 			lowest = _need_value(d)
 			lowest_need = d
 	if lowest < 15.0:
-		_add_satisfaction(-0.25 * delta, SAT_REASON_LOW_NEED, "Critical %s" % _need_label(lowest_need), [], true)
+		_add_satisfaction(-0.25 * delta, SAT_REASON_LOW_NEED, "Critical %s" % _need_label(lowest_need))
 
 
 # --- Air / health ----------------------------------------------------------
@@ -3331,7 +3328,7 @@ func _tick_staff_presence(delta: float) -> void:
 			# that scales job times. A Friendly staff member never
 			# drains at all (checked above).
 			var social_mult: float = staff_member.skill_time_multiplier(Staff.Skill.SOCIAL)
-			_add_satisfaction(-STAFF_PRESENCE_DRAIN * 0.5 * social_mult, SAT_REASON_STAFF, "Staff in the room", [], true)
+			_add_satisfaction(-STAFF_PRESENCE_DRAIN * 0.5 * social_mult, SAT_REASON_STAFF, "Staff in the room")
 			if state == State.IDLE or state == State.USING:
 				thought = "Staff in here..."
 			return
@@ -3371,7 +3368,7 @@ func _tick_utility_noise(delta: float) -> void:
 			has_life_support = true
 	if drain <= 0.0:
 		return
-	_add_satisfaction(-drain * 0.5, SAT_REASON_NOISE, "Reactor noise" if has_reactor else ("Generator noise" if has_generator else "Life support noise"), [], true)
+	_add_satisfaction(-drain * 0.5, SAT_REASON_NOISE, "Reactor noise" if has_reactor else ("Generator noise" if has_generator else "Life support noise"))
 	if state == State.IDLE or state == State.USING:
 		if has_reactor:
 			thought = "That reactor is deafening!"
@@ -3432,19 +3429,19 @@ func _tick_room_mates(delta: float) -> void:
 	if not any_present:
 		return
 	if any_angry:
-		_add_satisfaction(-MOOD_ANGRY_DRAIN * 0.5, SAT_REASON_MOOD, "Tense room", [], true)
+		_add_satisfaction(-MOOD_ANGRY_DRAIN * 0.5, SAT_REASON_MOOD, "Tense room")
 		if state == State.IDLE or state == State.USING:
 			thought = "This room is tense..."
 	elif any_happy:
-		_add_satisfaction(MOOD_HAPPY_GAIN * 0.5, SAT_REASON_MOOD, "Happy company", [], true)
+		_add_satisfaction(MOOD_HAPPY_GAIN * 0.5, SAT_REASON_MOOD, "Happy company")
 		if state == State.IDLE or state == State.USING:
 			thought = "Lovely atmosphere here!"
 	if has_trait(Trait.LIGHT_SLEEPER) and any_using:
-		_add_satisfaction(-LIGHT_SLEEPER_DRAIN * 0.5, SAT_REASON_LIGHT_SLEEPER, "Light sleeper disturbed", [], true)
+		_add_satisfaction(-LIGHT_SLEEPER_DRAIN * 0.5, SAT_REASON_LIGHT_SLEEPER, "Light sleeper disturbed")
 		if state == State.IDLE or state == State.USING:
 			thought = "Too noisy in here..."
 	elif has_trait(Trait.SOCIALITE):
-		_add_satisfaction(SOCIALITE_GAIN * 0.5, SAT_REASON_SOCIALITE, "Great company", [], true)
+		_add_satisfaction(SOCIALITE_GAIN * 0.5, SAT_REASON_SOCIALITE, "Great company")
 		if state == State.IDLE or state == State.USING:
 			thought = "Great company!"
 
@@ -3470,7 +3467,7 @@ func _tick_rats(delta: float) -> void:
 		var rat_room := _rooms.room_at(rat.current_cell())
 		if rat_room == null or rat_room.id != my_room.id:
 			continue
-		_add_satisfaction(-RAT_SIGHT_DRAIN * 0.5, SAT_REASON_RAT, "Rat in the room", [], true)
+		_add_satisfaction(-RAT_SIGHT_DRAIN * 0.5, SAT_REASON_RAT, "Rat in the room")
 		if state == State.IDLE or state == State.USING:
 			thought = "There's a rat in here!"
 			say("Rat!")
