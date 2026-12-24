@@ -49,6 +49,8 @@ const MELEE_UNREACHABLE := 2  # _melee_approach: no claimable adjacent tile reac
 const SHOUT_DURATION := 2.0  # seconds a shout (say) bubble stays up; thought is inspector/People only (Matt, 2026-12-21); shouts render as bubble+glyph, no text (Matt, 2026-12-23)
 const SHOUT_COOLDOWN := 12.0  # seconds before the same agent may repeat the same shout text, so a rat in the room or a long flee does not spam it
 const RAIDERS_SHOUT_CAP := 2  # at most this many agents shout "Raiders!" at once, station-wide, so the crew does not chorus it
+const NAME_LABEL_FONT_SIZE := 11  # first-name label under the sprite (Matt, 2026-12-23); world-space like the room labels, so it scales with zoom
+const NAME_LABEL_BASELINE_Y := 26.0  # baseline below agent centre: sprite bottom is +16, so the text sits just under the feet
 ## Proximity chats (Matt, 2026-12-22): RimWorld-style overlay
 ## conversations. Nobody stops: an eligible guest/staff member
 ## rolls every CHAT_ROLL_INTERVAL, and on success chats with the
@@ -233,7 +235,10 @@ var _opinion_brawl_timer := 1.0  # seconds until the next opinion-brawl encounte
 var _chat_cooldown := 0.0  # personal seconds until this agent may chat again
 var _chat_pair_cooldowns := {}  # partner instance id -> seconds until this pair may chat again
 var _chat_bubble: Node2D = null  # ChatBubble child, created lazily by _tick_chat
-var agent_name := ""  # display name ("Mara Voss"), assigned by Main at spawn; empty in tests
+var agent_name := "":  # display name ("Mara Voss"), assigned by Main at spawn; empty in tests. Setter redraws so a name assigned after the first draw (applicant, adopted bot) still labels at once
+	set(value):
+		agent_name = value
+		queue_redraw()
 
 var _grid: StationGrid
 var _rooms: RoomMap
@@ -1648,6 +1653,34 @@ func _draw_agent_sprite(texture: Texture2D) -> void:
 	draw_texture_rect(texture, rect, false, _light_tint)
 	if not _facing_right:
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Text for the under-sprite name label: first name only
+## (Matt, 2026-12-23). Staff overrides for bots, whose
+## designation ("Unit 1") is meaningless truncated.
+func _name_label_text() -> String:
+	if agent_name.is_empty():
+		return ""
+	return agent_name.split(" ")[0]
+
+
+## First-name label centred under the sprite (Matt,
+## 2026-12-23), RimWorld-style. White with a black outline so
+## it reads on lit floor and dark space alike; deliberately
+## NOT light-tinted — like the dead X and chat bubbles, it is
+## UI over the world, not part of the lit scene. World-space
+## text, so it scales with camera zoom like the room labels.
+## Called from guest/staff/trader _draw after the body; cats,
+## rats and raiders never call it.
+func _draw_name_label() -> void:
+	var text := _name_label_text()
+	if text.is_empty():
+		return
+	var font := ThemeDB.fallback_font
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_LABEL_FONT_SIZE).x
+	var pos := Vector2(-width * 0.5, NAME_LABEL_BASELINE_Y)
+	draw_string_outline(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_LABEL_FONT_SIZE, 4, Color.BLACK)
+	draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_LABEL_FONT_SIZE, Color.WHITE)
 
 
 ## Main sets this on the double-click focused (camera-followed)

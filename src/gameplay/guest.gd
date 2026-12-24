@@ -4098,6 +4098,7 @@ func _draw() -> void:
 		return
 	_draw_path()
 	_draw_body()
+	_draw_name_label()
 	# No need bars or thought text above guests (Matt,
 	# 2026-12-14 / 2026-12-21): needs and the thought line read
 	# in the inspector and People tab. Only a brief shout

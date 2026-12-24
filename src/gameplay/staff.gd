@@ -4716,6 +4716,7 @@ func _on_machines_changed(cells: Array) -> void:
 func _draw() -> void:
 	_draw_path()
 	_draw_body()
+	_draw_name_label()
 	# Thought is inspector/People only (Matt, 2026-12-21);
 	# only a brief shout (Agent.say) draws overhead.
 
@@ -4737,6 +4738,15 @@ func _draw_body() -> void:
 	# unsuit finish, matching _suited.
 	var texture: Texture2D = STAFFBOT_TEXTURE if is_bot else (STAFF_EVA_TEXTURE if _suited else STAFF_TEXTURE)
 	_draw_agent_sprite(texture)
+
+
+## Bots label with their full designation ("Unit 1") — first
+## word alone ("Unit") says nothing. A for-sale bot has no
+## name yet, so it labels nothing until adoption.
+func _name_label_text() -> String:
+	if is_bot:
+		return agent_name
+	return super._name_label_text()
 
 
 
