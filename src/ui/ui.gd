@@ -64,6 +64,11 @@ const ICON_CREDITS := preload("res://assets/icons/credits.png")
 const ICON_REPUTATION := preload("res://assets/icons/reputation.png")
 const ICON_POWER := preload("res://assets/icons/power.png")
 const ICON_SHUTTLE := preload("res://assets/icons/shuttle.png")
+# Speed icons (Matt, 2026-12-24): one clickable icon in the
+# first box cycles 1x -> 2x -> 3x; icon shows current speed.
+const ICON_SPEED_1 := preload("res://assets/icons/speed_1.png")
+const ICON_SPEED_2 := preload("res://assets/icons/speed_2.png")
+const ICON_SPEED_3 := preload("res://assets/icons/speed_3.png")
 # Condensed top UI (Matt, 2026-12-20): no box titles, two
 # boxes. First box: Time/Reputation beside Credits/Power
 # (icon rows, both columns content width), Shuttles row
@@ -90,7 +95,7 @@ const ICON_SHUTTLE := preload("res://assets/icons/shuttle.png")
 # outgrows these (six-digit credits), so nothing
 # clips — the cluster just widens into the empty
 # middle for as long as that value shows.
-const FIRST_BOX_W := 300
+const FIRST_BOX_W := 368
 const SECOND_BOX_W := 300
 const MENU_W := 112
 const MENU_H := 52
@@ -211,7 +216,7 @@ var _raiders_chip: Label
 var _cats_chip: Label
 var _rats_chip: Label
 var _paused_pill: PanelContainer
-var _speed_buttons: Array[Button] = []  # 1x/2x/3x, index = speed - 1
+var _speed_button: Button  # cycling speed icon, first box
 var _menu_overlay: ColorRect
 var _menu_panel: PanelContainer
 var _menu_pages: Dictionary = {}  # page name -> VBoxContainer
@@ -440,8 +445,8 @@ func refresh() -> void:
 	_rats_chip.text = "RATS %d" % _main.get_rat_count()
 	_paused_pill.visible = _main.is_paused()
 	var speed: float = _main.get_game_speed()
-	for i in _speed_buttons.size():
-		_speed_buttons[i].modulate.a = 1.0 if float(i + 1) == speed else 0.45
+	_speed_button.icon = _speed_icon(int(speed))
+	_speed_button.tooltip_text = "Game speed: %dx (click to cycle)" % int(speed)
 	_fit_bar_height()
 
 
@@ -510,9 +515,30 @@ func _build_bar() -> void:
 	# icon rect so refresh can rewrite the tooltip.
 	_rep_value = _icon_pair(first_col, ICON_REPUTATION,
 		"Reputation\nAvg guest satisfaction: --", true)
+	# Layout (Matt, 2026-12-24):
+	#   Time       Speed
+	#   Rep        Power        Credits
+	#   Shuttle (full width)
+	# Three content-width columns; third column's top cell
+	# is blank so Credits sits in the second row band.
 	var second_col := _column(first_cols)
-	_credits_value = _icon_pair(second_col, ICON_CREDITS, "Credits")
+	var speed_row := HBoxContainer.new()
+	speed_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speed_row.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	second_col.add_child(speed_row)
+	_speed_button = _button(speed_row, "", _on_speed_cycle)
+	_speed_button.flat = true
+	_speed_button.icon = ICON_SPEED_1
+	_speed_button.custom_minimum_size = Vector2(28, 24)
+	_speed_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_speed_button.tooltip_text = "Game speed: 1x (click to cycle)"
 	_power_value = _icon_pair(second_col, ICON_POWER, "Power")
+	var third_col := _column(first_cols)
+	var blank := Control.new()
+	blank.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	blank.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	third_col.add_child(blank)
+	_credits_value = _icon_pair(third_col, ICON_CREDITS, "Credits")
 	_arrival_value = _icon_pair(first_rows, ICON_SHUTTLE, "Shuttles")
 
 	# Second box, one column (Matt, 2026-12-20), no
@@ -549,21 +575,6 @@ func _build_bar() -> void:
 	_raiders_chip = _chip(chips_col_2)
 	_cats_chip = _chip(chips_col_2)
 	_rats_chip = _chip(chips_col_2)
-
-	# Speed controls (Matt, 2026-12-23): 1x/2x/3x buttons right
-	# of the chips, vertically centred in the bar height so the
-	# bar does not grow. Active speed full opacity, others dim.
-	var speed_box := HBoxContainer.new()
-	speed_box.add_theme_constant_override("separation", 4)
-	speed_box.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	speed_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	row.add_child(speed_box)
-	for speed in [1.0, 2.0, 3.0]:
-		var sb := _button(speed_box, "%dx" % int(speed),
-			_on_speed_button.bind(speed))
-		sb.custom_minimum_size = Vector2(44, 36)
-		sb.tooltip_text = "Game speed %dx" % int(speed)
-		_speed_buttons.append(sb)
 
 	# Empty middle (Matt, 2026-12-20): expanding spacer
 	# between the left cluster and Menu/Ledger, the
@@ -672,10 +683,24 @@ func _on_menu_button() -> void:
 		_main.open_menu()
 
 
-func _on_speed_button(speed: float) -> void:
+## Speed icon click cycles 1x -> 2x -> 3x -> 1x (Matt,
+## 2026-12-24). Hotkeys -/= still set speed directly;
+## refresh() repaints icon + tooltip either way.
+func _on_speed_cycle() -> void:
 	if _main != null:
-		_main.set_game_speed(speed)
+		var speed: float = _main.get_game_speed()
+		_main.set_game_speed(float(int(speed) % 3 + 1))
 	refresh()
+
+
+func _speed_icon(speed: int) -> Texture2D:
+	match speed:
+		2:
+			return ICON_SPEED_2
+		3:
+			return ICON_SPEED_3
+		_:
+			return ICON_SPEED_1
 
 
 func show_menu() -> void:
