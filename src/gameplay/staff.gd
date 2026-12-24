@@ -4263,9 +4263,9 @@ func _tick_personalities(delta: float) -> void:
 						var other_room := _rooms.room_at(other.current_cell())
 						if other_room != null and other_room.id == my_room.id:
 							var before: float = other.health
-						other.health = minf(100.0, other.health + HEALER_RATE * 0.5)
-						if other.health > before:
-							add_opinion_daily("heal", other.agent_id(), agent_id(), 2)
+							other.health = minf(100.0, other.health + HEALER_RATE * 0.5)
+							if other.health > before:
+								add_opinion_daily("heal", other.agent_id(), agent_id(), 2)
 
 
 func _tick_floor_sleep(delta: float) -> void:
