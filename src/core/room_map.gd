@@ -232,7 +232,7 @@ const TYPE_SERVICE_HOURS := {
 	"Tavern": {"hunger": [11, 22], "recreation": [11, 2]},
 	"Club": {"recreation": [18, 4]},
 	"Inn": {"hunger": [6, 22], "rest": [14, 2]},
-	"Penthouse": {"rest": [14, 2], "recreation": [10, 2]},
+	"Penthouse": {"rest": [14, 2], "recreation": [16, 2]},
 	"Resort": {"rest": [14, 2], "recreation": [10, 2]},
 	"Hall": {"hunger": [8, 22], "recreation": [8, 0]},
 }
