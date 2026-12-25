@@ -4856,7 +4856,13 @@ func get_warnings() -> String:
 	return "\n".join(lines)
 
 
-func get_people() -> Array:
+func get_people(include_social: bool = false) -> Array:
+	# Social data (relationships/social_log) is opt-in: building it
+	# for every agent scans every opinion key per agent, and the
+	# bottom UI polls this every 0.25s without reading either
+	# field (audit 2026-12-25). Poll records carry empty arrays,
+	# same shape as bots/raiders; get_person() fills Social data
+	# for the one inspected agent only.
 	# Every agent aboard, as plain dictionaries the bottom UI's
 	# People tab draws rows from. Keys are stable while the agent
 	# is aboard (instance id), so the UI can keep one row per agent
@@ -4913,8 +4919,9 @@ func get_people() -> Array:
 			"job": "",
 			"last_job": "",
 			"thought": guest.thought,
-			"relationships": Agent.relationships_for(guest.agent_id(), opinion_names),
-			"social_log": Agent.social_log_for(guest.agent_id(), opinion_names),
+			"agent_id": guest.agent_id(),
+			"relationships": Agent.relationships_for(guest.agent_id(), opinion_names) if include_social else [],
+			"social_log": Agent.social_log_for(guest.agent_id(), opinion_names) if include_social else [],
 			"powered": true,
 		})
 	for member in _staff:
@@ -4943,8 +4950,9 @@ func get_people() -> Array:
 			"job": job_text,
 			"last_job": member._last_job,
 			"thought": member.thought,
-			"relationships": [] if member.is_bot or member.is_for_sale else Agent.relationships_for(member.agent_id(), opinion_names),
-			"social_log": [] if member.is_bot or member.is_for_sale else Agent.social_log_for(member.agent_id(), opinion_names),
+			"agent_id": member.agent_id(),
+			"relationships": Agent.relationships_for(member.agent_id(), opinion_names) if include_social and not member.is_bot and not member.is_for_sale else [],
+			"social_log": Agent.social_log_for(member.agent_id(), opinion_names) if include_social and not member.is_bot and not member.is_for_sale else [],
 			"powered": member._powered,
 			"priorities": member.get_job_priorities(),
 			"skills": member.get_skills(),
@@ -4988,6 +4996,7 @@ func get_people() -> Array:
 			"job": "",
 			"last_job": "",
 			"thought": "",
+			"agent_id": -1,
 			"relationships": [],
 			"social_log": [],
 			"powered": true,
@@ -5014,6 +5023,7 @@ func get_people() -> Array:
 			"job": "",
 			"last_job": "",
 			"thought": "",
+			"agent_id": -1,
 			"relationships": [],
 			"social_log": [],
 			"powered": true,
@@ -5039,6 +5049,7 @@ func get_people() -> Array:
 			"job": cat.activity_text(),
 			"last_job": "",
 			"thought": "",
+			"agent_id": -1,
 			"relationships": [],
 			"social_log": [],
 			"powered": true,
@@ -5073,8 +5084,9 @@ func get_people() -> Array:
 			"job": _trader.activity_text(),
 			"last_job": "",
 			"thought": _trader.thought,
-			"relationships": Agent.relationships_for(_trader.agent_id(), opinion_names),
-			"social_log": Agent.social_log_for(_trader.agent_id(), opinion_names),
+			"agent_id": _trader.agent_id(),
+			"relationships": Agent.relationships_for(_trader.agent_id(), opinion_names) if include_social else [],
+			"social_log": Agent.social_log_for(_trader.agent_id(), opinion_names) if include_social else [],
 			"powered": true,
 			"stock": _trader_stock_display(),
 			"fuel_offer": trader_fuel_offer(),
@@ -5128,6 +5140,22 @@ func get_person(key: String) -> Dictionary:
 	for p in get_people():
 		var d: Dictionary = p
 		if String(d["key"]) == key:
+			# Social data for this agent only: one scan of the
+			# opinion keys, not one per agent aboard.
+			var kind := String(d["kind"])
+			if (kind == "guest" or kind == "staff" or kind == "trader") and not bool(d.get("for_sale", false)):
+				var opinion_names := {}
+				for guest in _guests:
+					if is_instance_valid(guest):
+						opinion_names[guest.agent_id()] = guest.agent_name
+				for member in _staff:
+					if is_instance_valid(member) and not member.is_bot and not member.is_for_sale:
+						opinion_names[member.agent_id()] = member.agent_name
+				if _trader != null and is_instance_valid(_trader):
+					opinion_names[_trader.agent_id()] = _trader.agent_name
+				var aid := int(d["agent_id"])
+				d["relationships"] = Agent.relationships_for(aid, opinion_names)
+				d["social_log"] = Agent.social_log_for(aid, opinion_names)
 			return d
 	return {}
 
