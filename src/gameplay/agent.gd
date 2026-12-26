@@ -1399,6 +1399,10 @@ func _use_refill_rate() -> float:
 ## When no power system is attached (tests), every switched-on
 ## machine counts as usable.
 func _is_machine_usable(c: Vector2i) -> bool:
+	# Surface mess blocks the whole table/bar until cleaned
+	# (Matt, 2026-12-26).
+	if _grid.has_surface_mess(c):
+		return false
 	if not _grid.is_machine_on(c):
 		return false
 	if _power != null and not _power.is_powered(c):
@@ -1779,6 +1783,8 @@ func _release_all_claims() -> void:
 	_game_anchor = NONE_CELL
 	_game_id = 0
 	_seat_cell = NONE_CELL
+	if _grid != null:
+		_grid.remove_serving(agent_id())  # serving icon ends with the use
 
 
 
@@ -1989,15 +1995,49 @@ func _working_trashcan_in_room(cell: Vector2i) -> Vector2i:
 	return NONE_CELL
 
 
-## A meal leaves mess on a random adjacent floor tile with no
-## machine on it. Mess does not block the table itself, but while
-## any mess sits in the room the dedicated bonus is suspended.
-## Before the mess lands, the room's trashcan gets its one
-## prevention roll (see TRASHCAN_PREVENT_CHANCE).
-func _leave_mess(from_slob: bool = false) -> void:
-	# duplicate() returns an untyped Array, so the loop variable
-	# would be Variant and `var c := _current_cell + d` could not
-	# infer a type. Typing the array keeps d a Vector2i.
+## Serving icon (Matt, 2026-12-26): while consuming, one of the
+## five sprites for that food/drink type sits on the surface tile
+## nearest the agent's seat, chosen at random, no rotation.
+## Cleared by _release_all_claims when the use ends any way.
+func _show_serving(kind: String) -> void:
+	if _grid == null or _target_cell == NONE_CELL:
+		return
+	var display := _target_cell
+	var best_dist := 999999
+	for c in _grid.machine_footprint_cells(_target_cell):
+		var d: int = abs(c.x - _current_cell.x) + abs(c.y - _current_cell.y)
+		if d < best_dist:
+			best_dist = d
+			display = c
+	_grid.add_serving(agent_id(), kind, randi_range(1, 5), _target_cell, display, _current_cell)
+
+
+## Mess surface split (Matt, 2026-12-26): a completed meal/drink
+## leaves its mess on the surface (plate/drink sprite, blocks
+## that table/bar until cleaned) half the time, on a random
+## adjacent floor tile (mess_floor) the other half. Slob mess has
+## no surface and is always floor. Before the mess lands, the
+## room's trashcan gets its one prevention roll (1-in-2, see
+## TRASHCAN_PREVENT_CHANCE) whichever surface was rolled.
+const SURFACE_MESS_CHANCE := 0.5
+
+
+func _leave_mess(from_slob: bool = false, surface_cell: Vector2i = NONE_CELL, surface_kind: int = StationGrid.MessKind.PLATE) -> void:
+	var on_surface: bool = not from_slob and surface_cell != NONE_CELL and randf() < SURFACE_MESS_CHANCE
+	if on_surface:
+		var can := _working_trashcan_in_room(surface_cell)
+		if can != NONE_CELL and randf() < TRASHCAN_PREVENT_CHANCE:
+			_grid.add_wear(can)
+			return
+		var display := surface_cell
+		var best_dist := 999999
+		for c in _grid.machine_footprint_cells(surface_cell):
+			var d: int = abs(c.x - _current_cell.x) + abs(c.y - _current_cell.y)
+			if d < best_dist:
+				best_dist = d
+				display = c
+		_grid.add_mess(surface_cell, surface_kind, display)
+		return
 	var dirs: Array[Vector2i] = DIRS.duplicate()
 	dirs.shuffle()
 	for d in dirs:
@@ -2010,8 +2050,6 @@ func _leave_mess(from_slob: bool = false) -> void:
 			continue
 		var can := _working_trashcan_in_room(c)
 		if can != NONE_CELL and randf() < TRASHCAN_PREVENT_CHANCE:
-			# Prevented: the mess goes in the can instead, filling
-			# it by one (wear; at 10 it is full and worn).
 			_grid.add_wear(can)
 			return
 		_grid.add_mess(c)

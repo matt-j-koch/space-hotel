@@ -401,7 +401,12 @@ const WEAR_LIMITS := {
 func wear_limit_for(machine: int) -> int:
 	return int(WEAR_LIMITS.get(machine, -1))
 var _wear := {}  # Vector2i -> int uses since last repair
-var _mess := {}  # Vector2i -> true; a messy floor tile
+## Mess kinds (Matt, 2026-12-26): floor mess on a floor tile, or
+## surface mess (plate/drink) on a table/bar anchor, which blocks
+## that surface's reuse until cleaned.
+enum MessKind { FLOOR, PLATE, DRINK }
+var _mess := {}  # Vector2i -> {"kind": MessKind, "display": Vector2i}; floor mess keyed by its tile, surface mess by the machine anchor
+var _servings := []  # Array of {"agent_id": int, "kind": String, "variant": int, "anchor": Vector2i, "display": Vector2i, "seat": Vector2i}; food/drink icons on surfaces while consumed
 var _blueprints := {}  # Vector2i -> {"tile": int, "machine": int, "cost": int}; a thing the player ordered that staff have not built yet. The tile and machine do not change until a staff member completes it, so a blueprint never blocks walking, air, or room detection.
 
 
@@ -717,6 +722,10 @@ func remove_machine(c: Vector2i) -> bool:
 	_light_color.erase(anchor)
 	_light_intensity.erase(anchor)
 	_wear.erase(anchor)
+	if _mess.has(anchor):
+		_mess.erase(anchor)
+		mess_changed.emit()
+	clear_servings_at(anchor)
 	machines_changed.emit(cells)
 	return true
 
@@ -1213,14 +1222,65 @@ func worn_cells() -> Array:
 	return out
 
 
-func add_mess(c: Vector2i) -> void:
-	if get_tile(c) == Tile.FLOOR and get_machine(c) == Machine.NONE:
-		_mess[c] = true
-		mess_changed.emit()
+func add_mess(c: Vector2i, kind: int = MessKind.FLOOR, display: Vector2i = Vector2i(-9999, -9999)) -> void:
+	if kind == MessKind.FLOOR:
+		if get_tile(c) == Tile.FLOOR and get_machine(c) == Machine.NONE:
+			_mess[c] = {"kind": kind, "display": c}
+			mess_changed.emit()
+	else:
+		var anchor := machine_anchor(c)
+		if _machines.has(anchor) and not _mess.has(anchor):
+			_mess[anchor] = {"kind": kind, "display": display if display != Vector2i(-9999, -9999) else anchor}
+			mess_changed.emit()
 
 
 func has_mess(c: Vector2i) -> bool:
 	return _mess.has(c)
+
+
+func mess_kind(c: Vector2i) -> int:
+	var entry: Dictionary = _mess.get(c, {})
+	return int(entry.get("kind", -1))
+
+
+func mess_display_cell(c: Vector2i) -> Vector2i:
+	var entry: Dictionary = _mess.get(c, {})
+	var display: Vector2i = entry.get("display", c)
+	return display
+
+
+## Surface mess blocks reuse of the whole table/bar (Matt,
+## 2026-12-26): every seat of that machine, until cleaned.
+func has_surface_mess(c: Vector2i) -> bool:
+	var anchor := machine_anchor(c)
+	return _mess.has(anchor) and mess_kind(anchor) != MessKind.FLOOR
+
+
+## Food/drink serving icons (Matt, 2026-12-26): one per consuming
+## agent, on the surface tile nearest their seat, cleared when
+## the use ends. Redraw rides mess_changed.
+func add_serving(agent_id_value: int, kind: String, variant: int, anchor: Vector2i, display: Vector2i, seat: Vector2i) -> void:
+	remove_serving(agent_id_value)
+	_servings.append({"agent_id": agent_id_value, "kind": kind, "variant": variant, "anchor": anchor, "display": display, "seat": seat})
+	mess_changed.emit()
+
+
+func remove_serving(agent_id_value: int) -> void:
+	for i in range(_servings.size() - 1, -1, -1):
+		if int(_servings[i]["agent_id"]) == agent_id_value:
+			_servings.remove_at(i)
+			mess_changed.emit()
+
+
+func clear_servings_at(anchor: Vector2i) -> void:
+	for i in range(_servings.size() - 1, -1, -1):
+		if _servings[i]["anchor"] == anchor:
+			_servings.remove_at(i)
+			mess_changed.emit()
+
+
+func servings() -> Array:
+	return _servings
 
 
 func remove_mess(c: Vector2i) -> bool:
@@ -1231,7 +1291,7 @@ func remove_mess(c: Vector2i) -> bool:
 	return true
 
 
-## All floor tiles that currently need a cleaning job.
+## All mess cells that currently need a cleaning job (floor tiles and surface anchors).
 func mess_cells() -> Array:
 	return _mess.keys()
 

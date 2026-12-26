@@ -2840,6 +2840,7 @@ func _start_using() -> void:
 			return
 		_use_price = _meal_price(_target_cell, _meal_kind)
 		thought = "Eating a %s meal..." % _meal_kind
+		_show_serving("meal_" + _meal_kind)
 	elif _use_need == "recreation" and _use_machine == StationGrid.Machine.BAR and not _drink_kind.is_empty() and _food != null:
 		# A drink is taken from the stock now, when the guest sits
 		# down at the bar: if another guest took the last one while
@@ -2860,6 +2861,7 @@ func _start_using() -> void:
 			return
 		_use_price = _drink_price(_drink_kind)
 		thought = "Drinking %s..." % _drink_kind
+		_show_serving("drink_" + _drink_kind)
 	elif _use_need == "health" and _medical != null:
 		# A medical bed consumes one supply when the guest lies
 		# down, the same way a dining table consumes a meal. If
@@ -3112,7 +3114,9 @@ func _tick_using(delta: float) -> void:
 			for demand in _demands():
 				_set_need(demand, 100.0)
 		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
-			_leave_mess()
+			_leave_mess(false, _target_cell, StationGrid.MessKind.PLATE)
+		elif _use_machine == StationGrid.Machine.BAR:
+			_leave_mess(false, _target_cell, StationGrid.MessKind.DRINK)
 		if _use_machine == StationGrid.Machine.JUKEBOX:
 			jukebox_played.emit(_target_cell)
 		_release_all_claims()

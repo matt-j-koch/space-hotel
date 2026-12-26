@@ -2120,6 +2120,7 @@ func _start_using() -> void:
 			return
 		_use_price = _staff_meal_price(_target_cell, _meal_kind)
 		thought = "Eating a %s meal" % _meal_kind
+		_show_serving("meal_" + _meal_kind)
 	elif _use_need == "recreation" and _use_machine == StationGrid.Machine.BAR and not _drink_kind.is_empty() and _food != null:
 		# A drink is taken from the stock now, when the staff
 		# member sits down at the bar: if another agent took the
@@ -2145,6 +2146,7 @@ func _start_using() -> void:
 			return
 		_use_price = _drink_price(_drink_kind)
 		thought = "Drinking %s" % _drink_kind
+		_show_serving("drink_" + _drink_kind)
 	elif _use_need == "health" and _medical != null:
 		# A medical bed consumes one supply when the staff member
 		# lies down, the same way a dining table consumes a meal.
@@ -2271,7 +2273,9 @@ func _tick_using(delta: float) -> void:
 		note_shared_service(_target_cell)
 		_grid.add_wear(_target_cell)
 		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
-			_leave_mess()
+			_leave_mess(false, _target_cell, StationGrid.MessKind.PLATE)
+		elif _use_machine == StationGrid.Machine.BAR:
+			_leave_mess(false, _target_cell, StationGrid.MessKind.DRINK)
 		if _use_machine == StationGrid.Machine.JUKEBOX:
 			jukebox_played.emit(_target_cell)
 		_release_all_claims()
@@ -2658,6 +2662,12 @@ func _claim_and_go(job: Dictionary, cell: Vector2i, suited_spots: bool) -> bool:
 		# tile, like a build — never standing on the break itself.
 		if _find_repair_spot(cell, StationGrid.Machine.NONE, suited_spots) == NONE_CELL:
 			return false
+	elif job["kind"] == "clean" and _grid.has_surface_mess(cell):
+		# Surface mess (Matt, 2026-12-26): clean from beside the
+		# table/bar footprint, like a repair — the surface itself
+		# is solid and cannot be stood on.
+		if _find_repair_spot(cell, _grid.get_machine(cell), suited_spots) == NONE_CELL:
+			return false
 	else:
 		if not _claim_tile_only(cell):
 			return false
@@ -2830,6 +2840,8 @@ func _job_label_inner(job: Dictionary) -> String:
 		if int(bp.get("machine", 0)) != StationGrid.Machine.NONE:
 			return "build the %s" % _machine_label(int(bp["machine"]))
 		return "build the %s" % String(StationGrid.Tile.keys()[int(bp.get("tile", 0))]).capitalize()
+	if _grid != null and _grid.has_surface_mess(job["cell"]):
+		return "clean the %s" % _machine_label(_grid.get_machine(job["cell"]))
 	return "clean the floor"
 
 

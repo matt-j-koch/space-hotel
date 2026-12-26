@@ -260,6 +260,24 @@ const MACHINE_TEXTURES := {
 ## table and a 2x2 large table reads as one piece. The booth's
 ## connected sheet (cut earlier) is not used: the sheet lists
 ## the booth as four rotating files, not a tiling sheet.
+## Food/drink serving icons (Matt, 2026-12-26): five variants
+## per type in res://assets/food/, one chosen at random per
+## consumption, drawn on the table/bar, no rotation.
+const SERVING_TEXTURES := {
+	"meal_vending": [preload("res://assets/food/meal_vending_1.png"), preload("res://assets/food/meal_vending_2.png"), preload("res://assets/food/meal_vending_3.png"), preload("res://assets/food/meal_vending_4.png"), preload("res://assets/food/meal_vending_5.png")],
+	"meal_kitchen": [preload("res://assets/food/meal_kitchen_1.png"), preload("res://assets/food/meal_kitchen_2.png"), preload("res://assets/food/meal_kitchen_3.png"), preload("res://assets/food/meal_kitchen_4.png"), preload("res://assets/food/meal_kitchen_5.png")],
+	"meal_gourmet": [preload("res://assets/food/meal_gourmet_1.png"), preload("res://assets/food/meal_gourmet_2.png"), preload("res://assets/food/meal_gourmet_3.png"), preload("res://assets/food/meal_gourmet_4.png"), preload("res://assets/food/meal_gourmet_5.png")],
+	"drink_beer": [preload("res://assets/food/drink_beer_1.png"), preload("res://assets/food/drink_beer_2.png"), preload("res://assets/food/drink_beer_3.png"), preload("res://assets/food/drink_beer_4.png"), preload("res://assets/food/drink_beer_5.png")],
+	"drink_wine": [preload("res://assets/food/drink_wine_1.png"), preload("res://assets/food/drink_wine_2.png"), preload("res://assets/food/drink_wine_3.png"), preload("res://assets/food/drink_wine_4.png"), preload("res://assets/food/drink_wine_5.png")],
+	"drink_liquor": [preload("res://assets/food/drink_liquor_1.png"), preload("res://assets/food/drink_liquor_2.png"), preload("res://assets/food/drink_liquor_3.png"), preload("res://assets/food/drink_liquor_4.png"), preload("res://assets/food/drink_liquor_5.png")],
+}
+
+const MESS_TEXTURES := {
+	StationGrid.MessKind.FLOOR: preload("res://assets/food/mess_floor.png"),
+	StationGrid.MessKind.PLATE: preload("res://assets/food/mess_plate.png"),
+	StationGrid.MessKind.DRINK: preload("res://assets/food/mess_drink.png"),
+}
+
 const MACHINE_TILING_TEXTURES := {
 	StationGrid.Machine.DINING: preload("res://assets/machines/basic_table.png"),
 	StationGrid.Machine.BAR: preload("res://assets/machines/bar.png"),
@@ -3274,10 +3292,26 @@ func _draw_blueprints(canvas: CanvasItem) -> void:
 ## bonus for uses in that room is suspended, so cleaning matters.
 func _draw_mess(canvas: CanvasItem) -> void:
 	for c in grid.mess_cells():
-		var center := (Vector2(c) + Vector2(0.5, 0.5)) * TILE_SIZE
-		canvas.draw_circle(center, 9.0, Color("a07850"))
-		canvas.draw_circle(center + Vector2(6, 4), 4.0, Color("a07850"))
-		canvas.draw_circle(center + Vector2(-6, 5), 3.0, Color("a07850"))
+		var cell: Vector2i = c
+		var tex: Texture2D = MESS_TEXTURES.get(grid.mess_kind(cell))
+		if tex == null:
+			continue
+		var display := grid.mess_display_cell(cell)
+		var center := (Vector2(display) + Vector2(0.5, 0.5)) * TILE_SIZE
+		canvas.draw_texture(tex, center - tex.get_size() * 0.5)
+	# Serving icons on tables/bars while agents consume (Matt,
+	# 2026-12-26), nudged toward the consumer's seat so two
+	# diners sharing a surface tile do not exactly overlap.
+	for serving in grid.servings():
+		var variants: Array = SERVING_TEXTURES.get(String(serving["kind"]), [])
+		if variants.is_empty():
+			continue
+		var tex2: Texture2D = variants[clampi(int(serving["variant"]) - 1, 0, variants.size() - 1)]
+		var display2: Vector2i = serving["display"]
+		var seat: Vector2i = serving["seat"]
+		var center2 := (Vector2(display2) + Vector2(0.5, 0.5)) * TILE_SIZE
+		center2 += Vector2(seat - display2).normalized() * 6.0
+		canvas.draw_texture(tex2, center2 - tex2.get_size() * 0.5)
 
 
 ## Docked shuttles, drawn in the space outside their airlock door
