@@ -79,8 +79,9 @@ const STARTER_MAP: Array[String] = [
 ## 50cr fee (no cap, Matt 2026-12-16 — wages are the limit: a crew
 ## the station cannot pay quits), [F] fires the most recently hired
 ## one. Each staff member is paid 2cr every 10 seconds; a staff member Main
-## cannot pay quits and walks to an airlock to leave. Staff ids start at
-## 1000 so they never collide with guest ids in PoiReservations.
+## cannot pay quits and walks to an airlock to leave. Staff and guest
+## ids come from the one shared counter (_allocate_agent_id), so they
+## never collide with each other in PoiReservations.
 ## Staffbots (max 4, Matt 2026-12-16) come only from traders now:
 ## no needs, skills all 3, cannot fight or build, no wages, draws
 ## 2 power and shuts down without it. The 4-bot cap is their lever,
@@ -218,7 +219,6 @@ const SECONDS_PER_HOUR := DAY_LENGTH / HOURS_PER_DAY
 const START_HOUR := 8
 const WAGE_AMOUNT := 2
 const WAGE_INTERVAL := 10.0
-const STAFF_ID_BASE := 1000
 
 ## Jukebox: one use fills the room with music for a minute, and
 ## every guest in that room slowly regains recreation while it
@@ -310,9 +310,19 @@ var _grid: StationGrid
 var _reservations := PoiReservations.new()
 var _shuttles: ShuttleSystem
 var _guests: Array[Guest] = []
-var _next_guest_id := 1
 var _staff: Array[Staff] = []
-var _next_staff_id := STAFF_ID_BASE
+## SHARED_AGENT_ID_COUNTER (audit fix, Matt 2026-12-25): one counter
+## for every guest, staff member and staffbot id — starter, hires,
+## the skilled applicant and for-sale/adopted bots all allocate here
+## (the only two allocation sites are _create_guest and
+## _add_staff_member; adoption reuses the id allocated when the bot
+## was stocked). The old split ranges (guests from 1, staff from
+## 1000) collided in a long session: the 1000th guest shared the
+## starter's id, and reservations/opinions key on the bare id. The
+## counter skips Trader.TRADER_ID (2000), the recurring trader's
+## fixed identity, so no allocation ever lands on it. Nothing reads
+## an agent's kind from its id range.
+var _next_agent_id := 1
 var _used_names := {}  # agent display name -> true, for agents currently aboard; a name is freed when its agent leaves or dies, so it can be rolled again later
 var _next_bot_number := 1  # staffbot designations run Unit 1, Unit 2, ...; the counter never repeats, so a designation is never reused
 var _rats: Array[Rat] = []
@@ -635,6 +645,23 @@ func _ready() -> void:
 	_grid.machines_changed.connect(_bump_eva_grid_version)
 	_grid.blueprints_changed.connect(_bump_eva_grid_version)
 	_rooms.rooms_changed.connect(_bump_eva_grid_version)
+	# ALL_CLASS_NAV_REFRESH (audit fix, Matt 2026-12-25): Main is the
+	# one always-present nav listener. Every cell change refreshes
+	# every built shared nav class incrementally (guest+trader,
+	# staff, suited, cat, rat, raider — see
+	# Agent.refresh_shared_nav_cells), including classes with nobody
+	# aboard and even with no agents aboard at all, so no class grid
+	# silently goes stale waiting for its next spawn. Agents keep
+	# their own handlers for path validation; the refresh itself is
+	# deduped per emission. A room-partition change is structural:
+	# it marks the air-reading classes stale for one full rebuild
+	# each (their own rooms_changed handlers, or next path/spawn),
+	# and never touches the staff grids, which read no rooms.
+	_grid.tiles_changed.connect(_on_nav_cells_changed)
+	_grid.door_state_changed.connect(_on_nav_cells_changed)
+	_grid.machines_changed.connect(_on_nav_cells_changed)
+	_grid.blueprints_changed.connect(_on_nav_cells_changed)
+	_rooms.rooms_changed.connect(_on_rooms_changed_nav)
 	_power = StationPower.new()
 	_power.setup(_grid)
 	_atmosphere = Atmosphere.new(_grid, _rooms, _power)
@@ -753,6 +780,19 @@ func _ready() -> void:
 	if _starter_staff_cell != Vector2i(-1, -1):
 		_add_staff_member(_starter_staff_cell)
 	_refresh_hud()
+
+
+## Central nav maintenance (see the connections in _ready): refresh
+## every shared nav class for the changed cells. An empty payload
+## (a machine power toggle) is a no-op inside the refresh.
+func _on_nav_cells_changed(cells: Array) -> void:
+	Agent.refresh_shared_nav_cells(_grid, _rooms, cells)
+
+
+## The room partition changed: mark the air-reading nav classes
+## stale (one full rebuild each on their handler / next path).
+func _on_rooms_changed_nav() -> void:
+	Agent.note_shared_nav_structural(_grid, _rooms)
 
 
 func _physics_process(delta: float) -> void:
@@ -2216,6 +2256,17 @@ func _prune_dead_guests() -> void:
 	_reservations.release_stale(valid_ids)
 
 
+## Allocate the next shared agent id (see _next_agent_id). Ids are
+## never reused, and Trader.TRADER_ID is skipped so the recurring
+## trader's fixed id can never be handed to a guest or staff member.
+func _allocate_agent_id() -> int:
+	if _next_agent_id == Trader.TRADER_ID:
+		_next_agent_id += 1
+	var id := _next_agent_id
+	_next_agent_id += 1
+	return id
+
+
 func _create_guest(cell: Vector2i, archetype: int = -1, stay_override: float = -1.0, purpose: int = -1) -> Guest:
 	var guest := Guest.new()
 	add_child(guest)
@@ -2233,8 +2284,7 @@ func _create_guest(cell: Vector2i, archetype: int = -1, stay_override: float = -
 	# The view's fixture-only brightness query rides along for
 	# the dark-room satisfaction malus (Matt, 2026-12-18),
 	# sampled by the guest at use completion.
-	guest.setup(_grid, _rooms, _reservations, _next_guest_id, _pick_archetype() if archetype < 0 else archetype, guest_purpose, _shuttles, _power, _food, _medical, Callable(_view, "fixture_brightness_at") if _view != null else Callable())
-	_next_guest_id += 1
+	guest.setup(_grid, _rooms, _reservations, _allocate_agent_id(), _pick_archetype() if archetype < 0 else archetype, guest_purpose, _shuttles, _power, _food, _medical, Callable(_view, "fixture_brightness_at") if _view != null else Callable())
 	guest.weapon_tier = _weapon_tier
 	guest.agent_name = _unique_name(false)
 	guest.spawn_at(cell, stay_override)
@@ -2463,7 +2513,7 @@ func _add_staff_member(cell: Vector2i, is_bot: bool = false, is_for_sale: bool =
 	# staff.gd without the parameter fails this call loudly; a
 	# stale main.gd without it leaves suits uncounted (staff suit
 	# up anyway) — either mismatch is recognisable, not silent.
-	member.setup(_grid, _rooms, _reservations, _next_staff_id, Callable(self, "_staff_credits"), _power, _food, _medical, is_bot, Callable(self, "_game_would_start_now"), {
+	member.setup(_grid, _rooms, _reservations, _allocate_agent_id(), Callable(self, "_staff_credits"), _power, _food, _medical, is_bot, Callable(self, "_game_would_start_now"), {
 		"take": Callable(self, "try_take_suit"),
 		"return": Callable(self, "return_suit"),
 		"lose": Callable(self, "lose_suit"),
@@ -2489,7 +2539,6 @@ func _add_staff_member(cell: Vector2i, is_bot: bool = false, is_for_sale: bool =
 	# upgrades are station-wide, so a hire after a purchase does
 	# not start on the stock laser.
 	member.weapon_tier = _weapon_tier
-	_next_staff_id += 1
 	# A human hire gets a random name; a staffbot gets a
 	# designation, not a human name ("Unit 1", "Unit 2", ...).
 	# A bot for sale gets neither yet — both happen at adoption

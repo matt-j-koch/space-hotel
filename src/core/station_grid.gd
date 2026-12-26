@@ -6,15 +6,18 @@ extends RefCounted
 
 ## Emitted after a tile itself changes (painted, erased, broken or
 ## repaired wall/door). Payload: Array of Vector2i. Rooms may have
-## changed, so RoomMap rebuilds on this; agents refresh the nav
-## solidity of just these cells (see Agent._refresh_nav_cells).
+## changed, so RoomMap rebuilds on this; every shared nav class
+## refreshes incrementally around these cells (see
+## Agent.refresh_shared_nav_cells), and the deferred rooms_changed
+## then marks the air-reading classes for one full rebuild.
 signal tiles_changed(cells: Array)
 ## Emitted when a door, staff door or vent opens or closes. Payload:
 ## Array of Vector2i. The tile itself does not change — a door is
 ## still a door — so rooms cannot have changed and RoomMap does not
-## listen; agents refresh the nav solidity of the cell (a closed
-## door is solid for guests, rats and cats) and the view redraws
-## the door marker. Split out of tiles_changed because agents open
+## listen; every shared nav class refreshes incrementally around
+## the cell (a closed door/vent is solid for cats and rats; guests,
+## staff and raiders path through doors regardless) and the view
+## redraws the door marker. Split out of tiles_changed because agents open
 ## and close doors constantly while walking, and a door toggle used
 ## to trigger a full room rebuild and a full nav rebuild in every
 ## agent (see the performance fix, 2026-12-01).
@@ -23,9 +26,10 @@ signal door_state_changed(cells: Array)
 ## when one wears out or is repaired (its solidity changes: a worn
 ## machine is step-overable, a repaired one is solid again).
 ## Payload: the machine's footprint cells, or [] when nothing's
-## solidity changed (a power toggle). Agents refresh the nav
-## solidity of just these cells; RoomMap recomputes docks, airlocks
-## and staff flags (cheap, no flood fill).
+## solidity changed (a power toggle — the nav refresh treats an
+## empty payload as a no-op). Every shared nav class refreshes
+## incrementally around these cells; RoomMap recomputes docks,
+## airlocks and staff flags (cheap, no flood fill).
 signal machines_changed(cells: Array)
 ## Emitted when mess appears or is cleaned up. Room quality depends
 ## on cleanliness, so RoomMap recomputes on this.
@@ -33,8 +37,9 @@ signal mess_changed
 ## Emitted when a construction blueprint is placed, removed, or
 ## completed. Payload: the blueprint's footprint cells. Blueprints
 ## do not change tiles or machines, so RoomMap does not rebuild on
-## this; the view redraws to show the ghost, and staff refresh the
-## nav solidity around the footprint (EVA step 2: a blueprint on a
+## this; the view redraws to show the ghost, and every shared nav
+## class refreshes incrementally around the footprint (EVA step 2:
+## a blueprint on a
 ## space tile is scaffolding suited staff can stand on, and it
 ## extends the border ring — see is_scaffold / is_border_ring).
 signal blueprints_changed(cells: Array)

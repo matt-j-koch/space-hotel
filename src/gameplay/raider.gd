@@ -56,9 +56,10 @@ var _grid: StationGrid = null
 var _rooms: RoomMap = null
 var _current_cell := NONE_CELL
 var _astar := AStarGrid2D.new()
-# Shared nav per species (Matt, 2026-12-23): one grid, frame-deduped refresh/rebuild.
-static var _shared_nav := {}
-static var _nav_epoch := 0
+# Shared nav (Matt, 2026-12-23; unified 2026-12-25): this species'
+# grid lives in Agent's one registry under the "raider" key, refreshed
+# incrementally with every other class on any cell change — no
+# private copy, no private epoch (see Agent.refresh_shared_nav_cells).
 var _nav_entry := {}
 var _path: Array[Vector2i] = []
 var _path_index := 0
@@ -100,6 +101,7 @@ func setup(station_grid: StationGrid, room_map: RoomMap, fixture_brightness: Cal
 	_grid.tiles_changed.connect(_on_tiles_changed)
 	_grid.door_state_changed.connect(_on_tiles_changed)
 	_grid.machines_changed.connect(_on_machines_changed)
+	_grid.blueprints_changed.connect(_on_blueprints_changed)
 	# The room partition itself changed (rooms merged or split):
 	# rebuild with the new rooms, like guests. A floor tile the
 	# player just painted joins a room, and raider walkability
@@ -231,7 +233,9 @@ func _tick_breath_check(delta: float) -> void:
 	if _breath_timer > 0.0:
 		return
 	_breath_timer = 0.5
-	if _breathable_signature() != _breath_sig:
+	# Central stale check: the first poller after a breathability
+	# flip marks every air class stale; each rebuilds its own once.
+	if Agent.shared_nav_breath_stale(_grid, _rooms, "raider"):
 		_rebuild_nav(true)
 		_validate_path()
 
@@ -610,6 +614,9 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 	var path: Array[Vector2i] = []
 	if _grid == null or not _grid.in_bounds(target):
 		return path
+	var entry := _ensure_shared_nav()
+	if not bool(entry.get("built", false)) or Agent.shared_nav_entry_stale(entry):
+		_rebuild_nav(true)
 	if _astar.is_point_solid(target):
 		return path
 	# Shared grid: open own tile only for this query (flee vacuum).
@@ -636,38 +643,21 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 func _ensure_shared_nav() -> Dictionary:
 	if _grid == null:
 		return _nav_entry
-	var key := str(_grid.get_instance_id())
-	if not _shared_nav.has(key):
-		_shared_nav[key] = {"astar": AStarGrid2D.new(), "built": false, "frame": -1, "refresh_frame": -1, "refresh_hash": 0, "epoch": -1}
-	_nav_entry = _shared_nav[key]
+	_nav_entry = Agent.shared_nav_entry(_grid, "raider")
 	_astar = _nav_entry["astar"]
 	return _nav_entry
 
 
+## Full-rebuild this species' shared grid when unbuilt, stale
+## (structural partition/air change), or forced in a new frame;
+## otherwise reuse the incrementally maintained grid. The
+## diagonal corner rule (ONLY_IF_NO_OBSTACLES) is set in
+## Agent.rebuild_shared_nav.
 func _rebuild_nav(force: bool = false) -> void:
 	if _grid == null:
 		return
-	var entry := _ensure_shared_nav()
-	var frame := Engine.get_process_frames()
-	if bool(entry["built"]) and int(entry["epoch"]) == _nav_epoch and (int(entry["frame"]) == frame or not force):
-		_breath_sig = _breathable_signature()
-		return
-	entry["frame"] = frame
-	_astar.region = Rect2i(Vector2i.ZERO, _grid.size)
-	_astar.cell_size = Vector2(TILE_SIZE, TILE_SIZE)
-	# Diagonal movement (Matt, 2026-12-20): ONLY_IF_NO_OBSTACLES
-	# allows a diagonal only when both orthogonal corner cells
-	# are walkable in this nav, so it never expands the
-	# reachable set and cannot slip past a closed door, staff
-	# door, vent or wall corner. See Agent._rebuild_nav.
-	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	_astar.update()
-	for y in _grid.size.y:
-		for x in _grid.size.x:
-			var c := Vector2i(x, y)
-			_astar.set_point_solid(c, not _is_raider_walkable(c))
-	entry["built"] = true
-	entry["epoch"] = _nav_epoch
+	_nav_entry = Agent.rebuild_shared_nav(_grid, _rooms, "raider", force)
+	_astar = _nav_entry["astar"]
 	_breath_sig = _breathable_signature()
 
 
@@ -710,30 +700,27 @@ func _on_tiles_changed(cells: Array) -> void:
 	_validate_path()
 
 
-## Refresh the nav solidity of just the given cells (see
-## Agent._refresh_nav_cells): a door toggle used to rebuild the
-## whole 40,000-cell AStar on every open and close.
+## Refresh every nav class for the changed cells (see
+## Agent.refresh_shared_nav_cells): incremental for all classes,
+## zero cells is a no-op, and no class is left stale to
+## full-rebuild on its next path. Deliberately no breath-signature
+## update here: an incremental refresh must not absorb a
+## breathability flip — that is structural and the breath poll /
+## next path full-rebuilds this grid.
 func _refresh_nav_cells(cells: Array) -> void:
-	if _grid == null:
+	if _grid == null or cells.is_empty():
 		return
 	var entry := _ensure_shared_nav()
 	if not bool(entry["built"]):
 		_rebuild_nav(true)
 		return
-	var frame := Engine.get_process_frames()
-	var hash_value := hash(cells)
-	if int(entry["refresh_frame"]) == frame and int(entry["refresh_hash"]) == hash_value:
-		_breath_sig = _breathable_signature()
-		return
-	entry["refresh_frame"] = frame
-	entry["refresh_hash"] = hash_value
-	_nav_epoch += 1
-	entry["epoch"] = _nav_epoch
-	for c in cells:
-		var cell: Vector2i = c
-		if _grid.in_bounds(cell):
-			_astar.set_point_solid(cell, not _is_raider_walkable(cell))
-	_breath_sig = _breathable_signature()
+	Agent.refresh_shared_nav_cells(_grid, _rooms, cells)
+
+
+## Blueprints change no raider walkability, but the handler keeps
+## the suited-staff grid exact even with no staff aboard.
+func _on_blueprints_changed(cells: Array) -> void:
+	_refresh_nav_cells(cells)
 
 
 func _on_machines_changed(cells: Array) -> void:
@@ -753,19 +740,10 @@ func _on_rooms_changed() -> void:
 ## they cannot crawl through a grille, so a vent-only room is safe
 ## from them. A floor tile is walkable when its room is breathable.
 func _is_raider_walkable(c: Vector2i) -> bool:
-	var t := _grid.get_tile(c)
-	if t == StationGrid.Tile.DOOR or t == StationGrid.Tile.STAFF_DOOR:
-		return _leads_to_breathable(c)
-	if t == StationGrid.Tile.FLOOR:
-		# Machines are solid: a raider paths around a bed,
-		# never through it — so items cannot be used to
-		# cheese a raid by blocking a corridor the raider then
-		# walks straight through. A worn machine is broken down
-		# and can be stepped over (see blocks_path).
-		if _grid.blocks_path(c):
-			return false
-		return _rooms.is_breathable(c)
-	return false
+	# The one "raider" predicate lives in Agent.nav_walkable_for, so
+	# the all-class incremental refresh and this species' full
+	# rebuild can never disagree.
+	return Agent.nav_walkable_for("raider", _grid, _rooms, c)
 
 
 func _leads_to_breathable(c: Vector2i) -> bool:

@@ -621,6 +621,7 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 	_grid.tiles_changed.connect(_on_tiles_changed)
 	_grid.door_state_changed.connect(_on_tiles_changed)
 	_grid.machines_changed.connect(_on_machines_changed)
+	_grid.blueprints_changed.connect(_on_blueprints_changed)
 	_rooms.rooms_changed.connect(_on_rooms_changed)
 	add_to_group("guests")  # other guests check this group for mood, noise and company
 	_rebuild_nav()
@@ -3264,21 +3265,12 @@ func _arrive() -> void:
 
 
 func _is_guest_walkable(c: Vector2i) -> bool:
-	if not _grid.is_walkable(c):
-		return false
-	# Machines are solid: guests path around a bed, never
-	# through it. A worn machine is broken down and can be
-	# stepped over (see StationGrid.blocks_path).
-	if _grid.blocks_path(c):
-		return false
-	# Staff doors are solid for guests: only staff can go through
-	# them. That is what makes a room behind a staff door a staff
-	# room, one guests can never enter.
-	if _grid.get_tile(c) == StationGrid.Tile.STAFF_DOOR:
-		return false
-	if _grid.get_tile(c) == StationGrid.Tile.DOOR:
-		return _door_leads_to_breathable(c)
-	return _rooms.is_breathable(c)
+	# The one "guest" predicate lives in Agent.nav_walkable_for, so
+	# the all-class incremental refresh and this class's full
+	# rebuild can never disagree: air only, no staff doors or
+	# vents, working machines solid, doors walkable when they lead
+	# to a breathable room.
+	return Agent.nav_walkable_for("guest", _grid, _rooms, c)
 
 
 func _breathable_signature() -> String:
@@ -3383,7 +3375,9 @@ func _tick_breath_check(delta: float) -> void:
 	if _breath_timer > 0.0:
 		return
 	_breath_timer = 0.5
-	if _breathable_signature() != _breath_sig:
+	# Central stale check: the first poller after a breathability
+	# flip marks every air class stale; each rebuilds its own once.
+	if Agent.shared_nav_breath_stale(_grid, _rooms, "guest"):
 		_rebuild_nav(true)
 		_validate_path()
 

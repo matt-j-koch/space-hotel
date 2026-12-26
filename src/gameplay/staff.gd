@@ -500,7 +500,10 @@ func _nav_key() -> String:
 
 
 func _is_nav_walkable(c: Vector2i) -> bool:
-	return _staff_walkable(c, _suited)
+	# Delegates to the one per-class predicate (which delegates to
+	# StationGrid.is_staff_walkable), so the all-class refresh of
+	# the staff/suited grids matches this member's own nav exactly.
+	return Agent.nav_walkable_for(_nav_key(), _grid, _rooms, c)
 
 
 ## Walkability as if this member's suit state were `suited`: the
@@ -515,34 +518,13 @@ func _staff_walkable(c: Vector2i, suited: bool) -> bool:
 	return _grid.is_staff_walkable(c, suited)
 
 
-## A tile change flips more than its own solidity for staff: the
-## border ring reads all eight neighbours (structure or blueprint
-## beside a space tile), scaffolding is the blueprint cell itself,
-## and the interlock reads the space beside a staff door. So the
-## incremental refresh covers the 3x3 around every changed cell —
-## still a handful of cells per door toggle, not a rebuild. This
-## is what keeps incremental nav identical to a full rebuild when
-## tiles or blueprints change the ring (sim_nav proves it).
-func _nav_refresh_cells(cells: Array) -> Array:
-	var out: Array = []
-	var seen := {}
-	for c in cells:
-		var cell: Vector2i = c
-		for dy in range(-1, 2):
-			for dx in range(-1, 2):
-				var n := cell + Vector2i(dx, dy)
-				if seen.has(n):
-					continue
-				seen[n] = true
-				out.append(n)
-	return out
-
-
 ## Blueprints are scaffolding suited (EVA step 2): placing,
 ## removing or completing one flips the solidity of its footprint
-## and the ring around it, so refresh like a tile change and
-## re-validate the current path (a scaffold erased under a suited
-## builder's route re-paths or abandons cleanly).
+## and the ring around it. The all-class refresh covers the 3x3
+## around every changed cell for every class (suited ring and
+## interlock read neighbours); staff also re-validate the current
+## path (a scaffold erased under a suited builder's route
+## re-paths or abandons cleanly).
 func _on_blueprints_changed(cells: Array) -> void:
 	_refresh_nav_cells(cells)
 	_validate_path()
@@ -3077,11 +3059,11 @@ func _try_take_suit() -> bool:
 	return true
 
 
-## Flip the suited flag and rebuild nav for the new walkable set.
-## A full rebuild, not an incremental refresh: the ring is
-## station-shaped, suit changes are rare (once per job batch, not
-## per door toggle), and a full rebuild cannot miss a cell the way
-## a hand-enumerated ring refresh could.
+## Flip the suited flag and switch nav to the other walkable set.
+## The suited/unsuited grids are both maintained incrementally by
+## the all-class refresh whether or not anyone is suited, so this
+## normally just rebinds to the already-exact grid; only the
+## first suit-up of a session full-builds the suited grid.
 func _set_suited(value: bool) -> void:
 	if _suited == value:
 		return

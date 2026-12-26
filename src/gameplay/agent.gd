@@ -13,12 +13,13 @@ extends Node2D
 ## take_damage, _die, _process) lives in the subclasses.
 ##
 ## Override points (virtual methods, documented where defined):
-## agent_id, _is_nav_walkable, _after_nav_rebuild,
+## agent_id, _nav_key, _is_nav_walkable, _after_nav_rebuild,
 ## _seat_is_breathable, _path_color, _arrive, _validate_path,
-## _move_speed, _nav_refresh_cells. Staff overrides
-## _update_doors_for_cell to open staff doors too, _move_speed
-## for the suited half speed, and _nav_refresh_cells because a
-## suited member's border ring depends on neighbouring tiles.
+## _move_speed. Staff overrides _update_doors_for_cell to open
+## staff doors too and _move_speed for the suited half speed.
+## The shared nav registry below also serves Cat/Rat/Raider, which
+## do not extend Agent: one registry, one walkability predicate
+## per class (nav_walkable_for), one invalidation rule.
 
 signal status_changed
 ## Emitted when a jukebox use completes: Main starts (or refreshes)
@@ -287,11 +288,29 @@ var _grid: StationGrid
 var _rooms: RoomMap
 var _reservations: PoiReservations
 var _astar := AStarGrid2D.new()
-# Shared nav (Matt, 2026-12-23): one AStarGrid2D per walkability
-# class instead of per agent. Entry: {astar, built, frame,
-# refresh_frame, refresh_hash, components, comp_dirty}.
-static var _shared_navs := {}
-static var _nav_epochs := {}  # grid instance id -> change counter; class grids nobody uses go stale and rebuild on next use
+# Shared nav (Matt, 2026-12-23; invalidation reworked 2026-12-25):
+# one AStarGrid2D per walkability class instead of per agent —
+# guest+trader, staff, staff_suited, cat, rat, raider. Entry:
+# {astar, built, frame, components, comp_dirty, epoch, key, grid_id}.
+# ALL_CLASS_NAV_REFRESH: a cell change refreshes EVERY built class
+# incrementally (refresh_shared_nav_cells); it never marks another
+# class stale. The old shared epoch did the opposite — a door
+# toggle refreshed the toggling agent's class and force-rebuilt
+# every other class's whole 40,000-cell grid (plus component
+# rescan) on its next path, and an empty machines_changed([]) from
+# a machine power toggle triggered the same cascade with zero
+# changed cells. The epoch now means only "structural": it bumps
+# on a room-partition change (rooms_changed, via Main) or a
+# breathability flip, and only the air-reading classes
+# (NAV_AIR_KEYS) go stale under it — staff/suited read no rooms or
+# air, so they are never epoch-stale. A stale air class full-
+# rebuilds once, on its rooms_changed handler or its next
+# path/spawn, whichever comes first.
+static var _shared_navs := {}  # "grid_id:key" -> entry Dictionary
+static var _nav_structural_epochs := {}  # grid instance id -> structural change counter (partition / breathability only)
+static var _nav_breath_sigs := {}  # grid instance id -> last breathability signature seen
+static var _nav_refresh_marks := {}  # grid instance id -> [frame, signature] of the last applied cell refresh (emission dedup)
+const NAV_AIR_KEYS: Array[String] = ["guest", "cat", "rat", "raider"]  # classes whose walkability reads room air (trader shares "guest")
 var _nav_entry := {}
 
 var _path: Array[Vector2i] = []
@@ -732,7 +751,7 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 	if _grid == null or not _grid.in_bounds(target):
 		return out
 	var entry := _ensure_shared_nav()
-	if bool(entry.get("built", false)) and int(entry.get("epoch", -1)) != int(_nav_epochs.get(_grid.get_instance_id(), 0)):
+	if not bool(entry.get("built", false)) or shared_nav_entry_stale(entry):
 		_rebuild_nav(true)
 	if not _component_reachable(target):
 		return out
@@ -862,15 +881,162 @@ func _nav_key() -> String:
 	return "agent"
 
 
+## The shared nav entry for a class on a grid, created unbuilt on
+## first sight. Cat/Rat/Raider call this (and the statics below)
+## directly: they share this registry instead of keeping a private
+## copy per species, which is what let a class with nobody aboard
+## go silently stale.
+static func shared_nav_entry(grid: StationGrid, key: String) -> Dictionary:
+	var entry_key := str(grid.get_instance_id()) + ":" + key
+	if not _shared_navs.has(entry_key):
+		_shared_navs[entry_key] = {"astar": AStarGrid2D.new(), "built": false, "frame": -1, "components": PackedInt32Array(), "comp_dirty": true, "epoch": -1, "key": key, "grid_id": grid.get_instance_id()}
+	return _shared_navs[entry_key]
+
+
 func _ensure_shared_nav() -> Dictionary:
 	if _grid == null:
 		return _nav_entry
-	var key := str(_grid.get_instance_id()) + ":" + _nav_key()
-	if not _shared_navs.has(key):
-		_shared_navs[key] = {"astar": AStarGrid2D.new(), "built": false, "frame": -1, "refresh_frame": -1, "refresh_hash": 0, "components": PackedInt32Array(), "comp_dirty": true, "epoch": -1}
-	_nav_entry = _shared_navs[key]
+	_nav_entry = shared_nav_entry(_grid, _nav_key())
 	_astar = _nav_entry["astar"]
 	return _nav_entry
+
+
+## True when a built entry no longer matches the station and must
+## full-rebuild before use: an air-reading class built before the
+## last structural change (room partition or breathability flip).
+## Staff/suited entries are never stale this way — incremental
+## refresh keeps them exact, and they read no rooms or air.
+static func shared_nav_entry_stale(entry: Dictionary) -> bool:
+	if not bool(entry.get("built", false)):
+		return false
+	if not NAV_AIR_KEYS.has(String(entry.get("key", ""))):
+		return false
+	return int(entry.get("epoch", -1)) != int(_nav_structural_epochs.get(int(entry.get("grid_id", 0)), 0))
+
+
+## The breathability signature: one character per room, in room
+## order. A flip means whole rooms changed walkability for the
+## air-reading classes at once — structural, not incremental.
+static func nav_breathable_signature(rooms: RoomMap) -> String:
+	var sig := ""
+	if rooms == null:
+		return sig
+	for room in rooms.rooms:
+		sig += "1" if room.is_breathable() else "0"
+	return sig
+
+
+## Fold a breathability flip into the structural epoch, once per
+## flip no matter who notices first (a refresh, a rebuild, or an
+## agent's breath poll): every air-reading entry built before the
+## flip is stale from here and full-rebuilds on next use, while
+## entries rebuilt after it record the new epoch. This is also
+## what stops a refresh or spawn from silently absorbing a flip
+## into a per-agent signature and leaving the shared grid wrong.
+static func _sync_nav_breath(grid: StationGrid, rooms: RoomMap) -> void:
+	if grid == null or rooms == null:
+		return
+	var gid := grid.get_instance_id()
+	var sig := nav_breathable_signature(rooms)
+	if String(_nav_breath_sigs.get(gid, "")) != sig:
+		_nav_breath_sigs[gid] = sig
+		_nav_structural_epochs[gid] = int(_nav_structural_epochs.get(gid, 0)) + 1
+
+
+## A room-partition change (rooms_changed): structural for the
+## air-reading classes. Main calls this once per emission, before
+## any agent handler, so classes with nobody aboard are marked
+## stale too; present classes rebuild in their own handler.
+static func note_shared_nav_structural(grid: StationGrid, rooms: RoomMap) -> void:
+	if grid == null:
+		return
+	var gid := grid.get_instance_id()
+	_nav_structural_epochs[gid] = int(_nav_structural_epochs.get(gid, 0)) + 1
+	if rooms != null:
+		_nav_breath_sigs[gid] = nav_breathable_signature(rooms)
+
+
+## Breath-poll seam for the air-reading species: true when this
+## class's shared grid is stale (or unbuilt) and the caller should
+## full-rebuild it. Syncs the epoch first, so the first poller
+## after a flip marks every air class stale and the rest simply
+## find their own entry stale — no per-species epoch ping-pong.
+static func shared_nav_breath_stale(grid: StationGrid, rooms: RoomMap, key: String) -> bool:
+	if grid == null:
+		return false
+	_sync_nav_breath(grid, rooms)
+	var entry := shared_nav_entry(grid, key)
+	return not bool(entry.get("built", false)) or shared_nav_entry_stale(entry)
+
+
+## True when a door/vent cell leads to a breathable room: any
+## orthogonal neighbour is breathable floor.
+static func _nav_leads_to_breathable(rooms: RoomMap, c: Vector2i) -> bool:
+	if rooms == null:
+		return false
+	for d in DIRS:
+		if rooms.is_breathable(c + d):
+			return true
+	return false
+
+
+## The one walkability predicate per nav class — the exact rules
+## the subclasses' _is_nav_walkable / _is_*_walkable delegate to,
+## so the incremental refresh of a class with nobody aboard uses
+## the same definition as that class's own full rebuild.
+## - guest (and trader, identical): floor/doors through air only;
+##   staff doors and vents solid, working machines solid, a door
+##   walkable when it leads to a breathable room. Door open state
+##   is not read: guests open doors as they walk.
+## - staff / staff_suited: StationGrid.is_staff_walkable (air
+##   ignored; external-staff-door interlock unsuited; suited adds
+##   the border ring and scaffolding, deep space solid).
+## - cat / rat (identical): any open door, staff door or vent
+##   leading to air; closed ones block (they cannot open doors);
+##   breathable floor, working machines solid.
+## - raider: like a guest, except a closed door is walkable when
+##   it leads to air (it breaks the door down on arrival) and a
+##   vent is never walkable.
+## - agent (base fallback): the grid's walkability minus working
+##   machines.
+static func nav_walkable_for(key: String, grid: StationGrid, rooms: RoomMap, c: Vector2i) -> bool:
+	if grid == null or not grid.in_bounds(c):
+		return false
+	var t := grid.get_tile(c)
+	match key:
+		"staff":
+			return grid.is_staff_walkable(c, false)
+		"staff_suited":
+			return grid.is_staff_walkable(c, true)
+		"guest":
+			if not grid.is_walkable(c):
+				return false
+			if grid.blocks_path(c):
+				return false
+			if t == StationGrid.Tile.STAFF_DOOR:
+				return false
+			if t == StationGrid.Tile.DOOR:
+				return _nav_leads_to_breathable(rooms, c)
+			return rooms != null and rooms.is_breathable(c)
+		"cat", "rat":
+			if t == StationGrid.Tile.DOOR or t == StationGrid.Tile.STAFF_DOOR or t == StationGrid.Tile.VENT:
+				if not grid.is_door_open(c):
+					return false
+				return _nav_leads_to_breathable(rooms, c)
+			if t == StationGrid.Tile.FLOOR:
+				if grid.blocks_path(c):
+					return false
+				return rooms != null and rooms.is_breathable(c)
+			return false
+		"raider":
+			if t == StationGrid.Tile.DOOR or t == StationGrid.Tile.STAFF_DOOR:
+				return _nav_leads_to_breathable(rooms, c)
+			if t == StationGrid.Tile.FLOOR:
+				if grid.blocks_path(c):
+					return false
+				return rooms != null and rooms.is_breathable(c)
+			return false
+	return grid.is_walkable(c) and not grid.blocks_path(c)
 
 
 ## Region-level reachability: connected-component labels over the
@@ -920,20 +1086,25 @@ func _rebuild_components() -> void:
 	_nav_entry["comp_dirty"] = false
 
 
-func _rebuild_nav(force: bool = false) -> void:
-	if _grid == null:
-		return
-	var entry := _ensure_shared_nav()
+## Full-rebuild one class grid when it is unbuilt, stale, or
+## forced in a new frame; otherwise return it as-is (the dedup
+## that lets every agent of a class call this on spawn and on
+## rooms_changed while only the first pays). Cat/Rat/Raider call
+## this directly with their key.
+static func rebuild_shared_nav(grid: StationGrid, rooms: RoomMap, key: String, force: bool = false) -> Dictionary:
+	var entry := shared_nav_entry(grid, key)
+	if NAV_AIR_KEYS.has(key):
+		_sync_nav_breath(grid, rooms)
 	var frame := Engine.get_process_frames()
-	if bool(entry["built"]) and int(entry["epoch"]) == int(_nav_epochs.get(_grid.get_instance_id(), 0)) and (int(entry["frame"]) == frame or not force):
-		_after_nav_rebuild()
-		return
+	if bool(entry["built"]) and not shared_nav_entry_stale(entry) and (int(entry["frame"]) == frame or not force):
+		return entry
 	entry["frame"] = frame
-	_astar.region = Rect2i(Vector2i.ZERO, _grid.size)
-	_astar.cell_size = Vector2(TILE_SIZE, TILE_SIZE)
+	var astar: AStarGrid2D = entry["astar"]
+	astar.region = Rect2i(Vector2i.ZERO, grid.size)
+	astar.cell_size = Vector2(TILE_SIZE, TILE_SIZE)
 	# Diagonal movement (Matt, 2026-12-20): ONLY_IF_NO_OBSTACLES
 	# allows a diagonal step only when BOTH orthogonal neighbours
-	# of the corner are walkable in this agent's nav, so a diagonal
+	# of the corner are walkable in this class's nav, so a diagonal
 	# never expands the reachable set (an orthogonal two-step
 	# through either neighbour always exists) — it only shortcuts.
 	# That is what keeps the barriers intact: a staff door is solid
@@ -943,17 +1114,25 @@ func _rebuild_nav(force: bool = false) -> void:
 	# cannot cut from the border ring onto the hull or into deep
 	# space. _diagonal_step_blocked re-checks the corner when the
 	# grid changes mid-route.
-	_astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
-	_astar.update()
-	for y in _grid.size.y:
-		for x in _grid.size.x:
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+	for y in grid.size.y:
+		for x in grid.size.x:
 			var c := Vector2i(x, y)
-			_astar.set_point_solid(c, not _is_nav_walkable(c))
+			astar.set_point_solid(c, not nav_walkable_for(key, grid, rooms, c))
 	# No per-agent own-tile forcing on a shared grid: _path_to
 	# opens the current tile temporarily for each query.
 	entry["built"] = true
-	entry["epoch"] = int(_nav_epochs.get(_grid.get_instance_id(), 0))
+	entry["epoch"] = int(_nav_structural_epochs.get(grid.get_instance_id(), 0))
 	entry["comp_dirty"] = true
+	return entry
+
+
+func _rebuild_nav(force: bool = false) -> void:
+	if _grid == null:
+		return
+	_nav_entry = rebuild_shared_nav(_grid, _rooms, _nav_key(), force)
+	_astar = _nav_entry["astar"]
 	_after_nav_rebuild()
 
 
@@ -962,51 +1141,98 @@ func _on_tiles_changed(cells: Array) -> void:
 	_validate_path()
 
 
-## Refresh the nav solidity of just the given cells: a door that
-## opened or closed, a tile that was painted, a machine that was
-## placed or wore out. The full 40,000-cell rebuild (_rebuild_nav)
-## is only for setup and spawn, when the grid itself is new, and
-## for breathability changes (whole rooms flip at once). A door
-## toggle used to rebuild every agent's whole AStar — with a dozen
-## agents aboard, one agent walking through a door cost ~half a
-## million set_point_solid calls, on every open and close.
-## The cells whose nav solidity a change to `cells` can affect.
-## Default is the changed cells themselves: guest/trader/rat/cat/
-## raider walkability reads the cell and its room's air, and room
-## changes rebuild fully through rooms_changed. Staff override it
-## to add the eight neighbours: a suited member's border ring and
-## the external-staff-door interlock read neighbouring tiles, so
-## painting or erasing one tile flips the solidity of the space
-## and doors around it, not just its own.
-func _nav_refresh_cells(cells: Array) -> Array:
-	return cells
+## Blueprints are scaffolding for suited staff; for the other
+## classes they change no walkability, but the handler still
+## refreshes every class (the suited grid stays exact even with
+## no staff aboard to hear the signal). Staff override this to
+## also re-validate their path.
+func _on_blueprints_changed(cells: Array) -> void:
+	_refresh_nav_cells(cells)
 
 
+## Refresh every built nav class for the changed cells — a door
+## that opened or closed, a tile painted, a machine placed or
+## worn out, a blueprint ordered. ALL_CLASS_NAV_REFRESH: the
+## refresh is incremental for all classes at once (the 3x3 around
+## each changed cell, because suited ring/interlock and door-to-
+## air walkability read neighbouring tiles), so no class is left
+## stale to full-rebuild on its next path. Zero changed cells (a
+## machine power toggle's machines_changed([])) is a no-op: no
+## epoch bump, no component dirtying, no work. Component labels
+## are dirtied only when a class's solidity actually changed — a
+## door toggle changes nothing in the guest/staff grids (they
+## open doors), so their components stay valid; it flips the
+## cat/rat door cell, dirtying only those. Stale air classes
+## (structural change pending) are skipped: incrementally
+## patching a grid that is about to full-rebuild would be waste,
+## and their next path/spawn rebuilds them exact.
+## Dedup: Main and every agent hear the same emission; the first
+## caller applies it and the rest return. The signature carries
+## the solidity-relevant state of the expanded cells, not just
+## the cell list, so a door toggled twice in one frame (same
+## cells, different state) is applied twice, not deduped away.
+static func refresh_shared_nav_cells(grid: StationGrid, rooms: RoomMap, cells: Array) -> void:
+	if grid == null or cells.is_empty():
+		return
+	var expanded: Array[Vector2i] = []
+	var seen := {}
+	for c in cells:
+		var cell: Vector2i = c
+		for dy in range(-1, 2):
+			for dx in range(-1, 2):
+				var n := cell + Vector2i(dx, dy)
+				if seen.has(n) or not grid.in_bounds(n):
+					continue
+				seen[n] = true
+				expanded.append(n)
+	if expanded.is_empty():
+		return
+	var signature_parts: Array = [cells]
+	for cell in expanded:
+		signature_parts.append([cell, grid.get_tile(cell), grid.is_door_open(cell), grid.blocks_path(cell), grid.has_blueprint(cell)])
+	var gid := grid.get_instance_id()
+	var frame := Engine.get_process_frames()
+	var signature := hash(signature_parts)
+	var mark: Array = _nav_refresh_marks.get(gid, [])
+	if mark.size() == 2 and int(mark[0]) == frame and int(mark[1]) == signature:
+		return
+	_nav_refresh_marks[gid] = [frame, signature]
+	# A breathability flip since the last sync is structural:
+	# stale air classes skip the patch below and full-rebuild on
+	# next use; staff classes patch as usual.
+	_sync_nav_breath(grid, rooms)
+	for entry_value in _shared_navs.values():
+		var entry: Dictionary = entry_value
+		if int(entry.get("grid_id", 0)) != gid or not bool(entry.get("built", false)):
+			continue
+		if shared_nav_entry_stale(entry):
+			continue
+		var key := String(entry.get("key", ""))
+		var astar: AStarGrid2D = entry["astar"]
+		var changed := false
+		for cell in expanded:
+			var solid := not nav_walkable_for(key, grid, rooms, cell)
+			if astar.is_point_solid(cell) != solid:
+				astar.set_point_solid(cell, solid)
+				changed = true
+		if changed:
+			entry["comp_dirty"] = true
+
+
+## This agent's handler seam: refresh all classes (deduped), or
+## build this class first if it has never been built. Deliberately
+## no _after_nav_rebuild here: an incremental refresh must not
+## absorb a breathability flip into the agent's signature — the
+## flip is structural (see _sync_nav_breath) and the breath poll /
+## next path full-rebuilds the class.
 func _refresh_nav_cells(cells: Array) -> void:
-	if _grid == null:
+	if _grid == null or cells.is_empty():
 		return
 	var entry := _ensure_shared_nav()
 	if not bool(entry["built"]):
 		_rebuild_nav(true)
 		return
-	# Every agent of a class gets the same signal; refresh the
-	# shared grid once per frame per cell set.
-	var frame := Engine.get_process_frames()
-	var hash_value := hash(cells)
-	if int(entry["refresh_frame"]) == frame and int(entry["refresh_hash"]) == hash_value:
-		_after_nav_rebuild()
-		return
-	entry["refresh_frame"] = frame
-	entry["refresh_hash"] = hash_value
-	var gid := _grid.get_instance_id()
-	_nav_epochs[gid] = int(_nav_epochs.get(gid, 0)) + 1
-	entry["epoch"] = _nav_epochs[gid]
-	for c in _nav_refresh_cells(cells):
-		var cell: Vector2i = c
-		if _grid.in_bounds(cell):
-			_astar.set_point_solid(cell, not _is_nav_walkable(cell))
-	entry["comp_dirty"] = true
-	_after_nav_rebuild()
+	refresh_shared_nav_cells(_grid, _rooms, cells)
 
 
 func _need_value(need_name: String) -> float:

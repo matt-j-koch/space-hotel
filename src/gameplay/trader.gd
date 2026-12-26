@@ -32,7 +32,7 @@ signal died(trader: Trader)  # a raider killed this trader (0 HP is dead, like e
 signal paid(amount: int, trader: Trader, category: String)  # a facility payment (beds at check-in, everything else on completion): Main banks it
 signal shot_fired(from_pos: Vector2, to_pos: Vector2)  # a laser bolt, drawn by Main like any other shot
 
-const TRADER_ID := 2000  # the id this trader claims tiles and facilities under (staff ids start at 1000, so 2000 never collides)
+const TRADER_ID := 2000  # the id this trader claims tiles and facilities under; fixed across visits (recurring character), and Main's shared agent-id counter skips it, so it never collides
 const MAX_HEALTH := 100.0
 const WALLET_MIN := 60  # Trader-archetype wallet range, like a guest of that archetype
 const WALLET_MAX := 150
@@ -128,6 +128,7 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 	_grid.tiles_changed.connect(_on_tiles_changed)
 	_grid.door_state_changed.connect(_on_tiles_changed)
 	_grid.machines_changed.connect(_on_machines_changed)
+	_grid.blueprints_changed.connect(_on_blueprints_changed)
 	_rooms.rooms_changed.connect(_on_rooms_changed)
 	add_to_group("traders")  # raiders check this group for targets; Main finds the trader here too
 	_rebuild_nav()
@@ -1142,7 +1143,8 @@ func _tick_breath_check(delta: float) -> void:
 	if _breath_timer > 0.0:
 		return
 	_breath_timer = 0.5
-	if _breathable_signature() != _breath_sig:
+	# Central stale check (see Guest._tick_breath_check).
+	if Agent.shared_nav_breath_stale(_grid, _rooms, "guest"):
 		_rebuild_nav(true)
 		_validate_path()
 
@@ -1826,21 +1828,11 @@ func _start_wander() -> void:
 ## never through a working machine. The cargo dock is pressurised
 ## while the ship is docked, so the walk out is always through air.
 func _is_trader_walkable(c: Vector2i) -> bool:
-	if not _grid.is_walkable(c):
-		return false
-	# Machines are solid: traders path around a bed, never
-	# through it. A worn machine is broken down and can be
-	# stepped over (see StationGrid.blocks_path).
-	if _grid.blocks_path(c):
-		return false
-	# Staff doors are solid for traders: only staff can go through
-	# them. That is what makes a room behind a staff door a staff
-	# room, one traders can never enter.
-	if _grid.get_tile(c) == StationGrid.Tile.STAFF_DOOR:
-		return false
-	if _grid.get_tile(c) == StationGrid.Tile.DOOR:
-		return _door_leads_to_breathable(c)
-	return _rooms.is_breathable(c)
+	# Identical to guest walkability: the one "guest" predicate in
+	# Agent.nav_walkable_for (air only, no staff doors or vents,
+	# working machines solid, doors walkable when they lead to a
+	# breathable room), shared with the all-class nav refresh.
+	return Agent.nav_walkable_for("guest", _grid, _rooms, c)
 
 
 # --- Drawing ---------------------------------------------------------------
