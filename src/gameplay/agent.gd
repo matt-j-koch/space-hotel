@@ -1685,6 +1685,16 @@ func clear_coffee_buff() -> void:
 	_coffee_landing = 0.0
 
 
+## Coffee expiry for an agent whose rest never decays (a guest
+## whose purpose does not demand rest): decay_rest() is never
+## called for them, so the buff timer ticks here instead. No
+## debt accrues — their rest stays pinned at 100 — so expiry is
+## clean, with no landing phase. Marker: tick_coffee_expiry.
+func tick_coffee_expiry(delta: float) -> void:
+	if _coffee_timer > 0.0:
+		_coffee_timer = maxf(0.0, _coffee_timer - delta)
+
+
 ## Rest decay for one tick, coffee-aware: while buffed the decay
 ## that would have happened accrues as debt (piecewise rate at
 ## the would-be rest value, capped at current rest); at expiry

@@ -678,8 +678,6 @@ func _demands() -> Array[String]:
 func _needs_by_urgency() -> Array:
 	var all_needs: Array = super._needs_by_urgency()
 	var demands: Array[String] = _demands()
-	if not demands.has("rest") and _coffee_timer > 0.0:
-		_coffee_timer = maxf(0.0, _coffee_timer - delta)  # no rest demand: buff still expires, no debt
 	var out: Array = []
 	for need_entry in all_needs:
 		var entry: Array = need_entry
@@ -1570,6 +1568,11 @@ func _tick_needs(delta: float) -> void:
 	# The needs a guest does not have stay at 100 (see
 	# spawn_at), so they never drain satisfaction either.
 	var demands: Array[String] = _demands()
+	if not demands.has("rest"):
+		# Rest never decays for this guest, so decay_rest() never
+		# runs to expire a coffee buff; tick its timer here (no
+		# debt: rest is pinned at 100 for non-rest purposes).
+		tick_coffee_expiry(delta)
 	# While using a facility the target need is refilled in _tick_using;
 	# the other two keep decaying, so a long sleep still leaves the
 	# guest hungry afterwards.
