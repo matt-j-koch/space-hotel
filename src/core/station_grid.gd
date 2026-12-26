@@ -47,7 +47,7 @@ signal blueprints_changed(cells: Array)
 enum Tile { SPACE, FLOOR, WALL, DOOR, STAFF_DOOR, WINDOW, VENT }  # SPACE = 0 so a fresh grid is empty; STAFF_DOOR appended last so existing values do not shift; WINDOW appended after it for the same reason. A WINDOW is a wall with glass in it: solid and airtight like a wall, but it lets a room see the stars. A VENT is a wall with a grille in it: solid like a wall (nobody walks through it), but air flows through it like an open door.
 ## Things placed on floor tiles. ("Machine" is a loose name: it covers every
 ## fixture, including furniture like beds. Only LIFE_SUPPORT has a power state.)
-enum Machine { NONE, LIFE_SUPPORT, BED, DINING, KITCHEN, VENDING, GENERATOR, MEDICAL_BED, MEDICAL_VENDING, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN }  # The generic ENTERTAINMENT box was retired by the entertainment rework (2026-11-22) and its enum slot removed, so KITCHEN and the machines after it shifted down by one; no code uses raw int Machine values. The four new entertainment machines are appended last so their values do not shift. A holovision set is a 2x1 screen, a sabacc table is 2x2, a holo-chess set is a single tile, and a telescope must sit near a window. The chair (2026-11-23) is appended after them: it is not a facility, it marks where an adjacent use happens. The reactor (2026-11-24) is appended after it: a 2x2 power block producing 40, five times a generator's 8. The potted plant (2026-11-29) is appended after it: 1x1 decor, not a facility, counts as a window for room quality; three or more in a room with no guest facility make a greenhouse. The crew bunk (2026-12-03) is a 2x1 staff-only bed, rotatable like a bed, and the rec console (2026-12-03) is a 1x1 staff-only solo recreation machine, used from an adjacent seat like a telescope. Both are appended last so their values do not shift. The 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair/table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox) is appended after them, same rule: new values go last so nothing shifts. The 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II) is appended after them, same rule. The wall light (2026-12-07) is appended after them, same rule: a 1x1 fixture mounted on an adjacent wall, emitting light that is blocked by walls, closed doors and vents (an open door lets it spill through, Matt 2026-12-14; windows let it through too, Matt 2026-12-15); its colour and intensity are stored per light. The spacesuit rack (EVA step 1, Matt ratified 2026-12-15) is appended after it, same rule: a 1x1 rack holding heavy EVA suits (Main owns the unified suit inventory, 2 suits per built rack); it fills no guest need and is not a facility.
+enum Machine { NONE, LIFE_SUPPORT, BED, DINING, KITCHEN, VENDING, GENERATOR, MEDICAL_BED, MEDICAL_VENDING, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE }  # The generic ENTERTAINMENT box was retired by the entertainment rework (2026-11-22) and its enum slot removed, so KITCHEN and the machines after it shifted down by one; no code uses raw int Machine values. The four new entertainment machines are appended last so their values do not shift. A holovision set is a 2x1 screen, a sabacc table is 2x2, a holo-chess set is a single tile, and a telescope must sit near a window. The chair (2026-11-23) is appended after them: it is not a facility, it marks where an adjacent use happens. The reactor (2026-11-24) is appended after it: a 2x2 power block producing 40, five times a generator's 8. The potted plant (2026-11-29) is appended after it: 1x1 decor, not a facility, counts as a window for room quality; three or more in a room with no guest facility make a greenhouse. The crew bunk (2026-12-03) is a 2x1 staff-only bed, rotatable like a bed, and the rec console (2026-12-03) is a 1x1 staff-only solo recreation machine, used from an adjacent seat like a telescope. Both are appended last so their values do not shift. The 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair/table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox) is appended after them, same rule: new values go last so nothing shifts. The 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II) is appended after them, same rule. The wall light (2026-12-07) is appended after them, same rule: a 1x1 fixture mounted on an adjacent wall, emitting light that is blocked by walls, closed doors and vents (an open door lets it spill through, Matt 2026-12-14; windows let it through too, Matt 2026-12-15); its colour and intensity are stored per light. The spacesuit rack (EVA step 1, Matt ratified 2026-12-15) is appended after it, same rule: a 1x1 rack holding heavy EVA suits (Main owns the unified suit inventory, 2 suits per built rack); it fills no guest need and is not a facility.
 ## Power a machine draws while switched on, in units. A generator
 ## produces GENERATOR_OUTPUT instead, a reactor REACTOR_OUTPUT.
 ## Beds and bunks draw nothing: a bed is furniture, not a
@@ -97,6 +97,7 @@ const POWER_USE := {
 	Machine.LARGE_FUEL_TANK: 0,
 	Machine.VERY_LARGE_FUEL_TANK: 0,
 	Machine.TRASHCAN: 0,  # a bin draws no power (Matt, 2026-12-16)
+	Machine.COFFEE: 1,  # countertop coffee machine on a table/bar tile (Matt, 2026-12-26)
 }
 
 
@@ -136,6 +137,14 @@ static func is_staff_only(machine: int) -> bool:
 ## them from the cargo-dock machine ban, like wall lights).
 static func is_fuel_tank(machine: int) -> bool:
 	return machine == Machine.FUEL_TANK or machine == Machine.LARGE_FUEL_TANK or machine == Machine.VERY_LARGE_FUEL_TANK
+
+
+## True when this machine is a table/bar surface a coffee machine
+## can sit on (Matt, 2026-12-26). The coffee machine is an overlay
+## on one surface tile: the table/bar stays the machine of that
+## tile, so room category, seats and surface mess keep working.
+static func is_coffee_surface(machine: int) -> bool:
+	return machine == Machine.DINING or machine == Machine.LARGE_TABLE or machine == Machine.ELEGANT_TABLE or machine == Machine.BAR
 
 ## True when this machine is a chair: a seat marker, not a
 ## facility. Any chair type pins a seat for an adjacent-use
@@ -292,7 +301,7 @@ static func uses_footprint_tile(machine: int) -> bool:
 
 
 static func uses_adjacent_seat(machine: int) -> bool:
-	return machine == Machine.SABACC or machine == Machine.HOLO_CHESS or machine == Machine.HOLOVISION or machine == Machine.DINING or machine == Machine.TELESCOPE or machine == Machine.KITCHEN or machine == Machine.REC_CONSOLE or machine == Machine.ELEGANT_TABLE or machine == Machine.GOURMET_KITCHEN or machine == Machine.BAR or machine == Machine.JUKEBOX or machine == Machine.BEER_FRIDGE or machine == Machine.WINE_RACK or machine == Machine.LIQUOR_SHELF or machine == Machine.LARGE_TABLE
+	return machine == Machine.COFFEE or machine == Machine.SABACC or machine == Machine.HOLO_CHESS or machine == Machine.HOLOVISION or machine == Machine.DINING or machine == Machine.TELESCOPE or machine == Machine.KITCHEN or machine == Machine.REC_CONSOLE or machine == Machine.ELEGANT_TABLE or machine == Machine.GOURMET_KITCHEN or machine == Machine.BAR or machine == Machine.JUKEBOX or machine == Machine.BEER_FRIDGE or machine == Machine.WINE_RACK or machine == Machine.LIQUOR_SHELF or machine == Machine.LARGE_TABLE
 
 ## Minimum seated players for a game to start (multi-agent
 ## machines only; everything else is 1).
@@ -376,6 +385,7 @@ const WEAR_LIMITS := {
 	Machine.LIFE_SUPPORT_MK_II: 1,
 	Machine.FUEL_PUMP: 5,  # five shuttle fills between repairs, like a vending machine dispensing
 	Machine.TRASHCAN: 10,  # ten prevented messes fill it; wear increments only on a prevented mess, never on use, and repair is taking out the trash (Matt, 2026-12-16)
+	Machine.COFFEE: 5,  # wear rolls on refill only, never on use (Matt, 2026-12-26); curve in add_wear
 }
 ## Furniture never wears (Matt, 2026-12-16): dining/large/elegant
 ## tables, bed, double bed, crew bunk, bar and sabacc have no
@@ -401,10 +411,12 @@ const WEAR_LIMITS := {
 func wear_limit_for(machine: int) -> int:
 	return int(WEAR_LIMITS.get(machine, -1))
 var _wear := {}  # Vector2i -> int uses since last repair
+var _broken := {}  # Vector2i -> true; machines that failed their rising-chance wear roll (or were smashed). Separate from _wear: the count keeps rising until a roll fails, so worn is this flag, not count >= limit (Matt, 2026-12-26)
+var _coffee := {}  # Vector2i -> {"uses": int, "refills": int, "broken": bool, "on": bool}; coffee machines overlaying a table/bar tile (Matt, 2026-12-26). uses = cups left (0..3), refills = refills since repair (wear roll input)
 ## Mess kinds (Matt, 2026-12-26): floor mess on a floor tile, or
 ## surface mess (plate/drink) on a table/bar anchor, which blocks
 ## that surface's reuse until cleaned.
-enum MessKind { FLOOR, PLATE, DRINK }
+enum MessKind { FLOOR, PLATE, DRINK, COFFEE }
 var _mess := {}  # Vector2i -> {"kind": MessKind, "display": Vector2i}; floor mess keyed by its tile, surface mess by the machine anchor
 var _servings := []  # Array of {"agent_id": int, "kind": String, "variant": int, "anchor": Vector2i, "display": Vector2i, "seat": Vector2i}; food/drink icons on surfaces while consumed
 var _blueprints := {}  # Vector2i -> {"tile": int, "machine": int, "cost": int}; a thing the player ordered that staff have not built yet. The tile and machine do not change until a staff member completes it, so a blueprint never blocks walking, air, or room detection.
@@ -687,6 +699,8 @@ func machine_is_vertical(anchor: Vector2i) -> bool:
 ## nothing) when ANY footprint tile is not free floor, already has
 ## a machine, or has a blueprint. The machine starts switched on.
 func place_machine(c: Vector2i, machine: int, facing: int = Facing.EAST) -> bool:
+	if machine == Machine.COFFEE:
+		return place_coffee(c)
 	for offset in machine_footprint(machine, facing):
 		var cell: Vector2i = c + offset
 		if not in_bounds(cell) or get_tile(cell) != Tile.FLOOR or _machines.has(cell) or has_blueprint(cell):
@@ -722,6 +736,9 @@ func remove_machine(c: Vector2i) -> bool:
 	_light_color.erase(anchor)
 	_light_intensity.erase(anchor)
 	_wear.erase(anchor)
+	_broken.erase(anchor)
+	for cell in cells:
+		_coffee.erase(cell)
 	if _mess.has(anchor):
 		_mess.erase(anchor)
 		mess_changed.emit()
@@ -735,6 +752,10 @@ func is_machine_on(c: Vector2i) -> bool:
 
 
 func toggle_machine(c: Vector2i) -> void:
+	if _coffee.has(c):
+		_coffee[c]["on"] = not bool(_coffee[c].get("on", true))
+		machines_changed.emit([])
+		return
 	if _machines.has(c):
 		var anchor := machine_anchor(c)
 		_machine_on[anchor] = not is_machine_on(anchor)
@@ -1113,6 +1134,8 @@ func complete_blueprint(c: Vector2i) -> bool:
 			return false
 		set_wall_variant(c, wall_variant)
 		return true
+	if machine == Machine.COFFEE:
+		return place_coffee(c)
 	if machine != Machine.NONE:
 		return place_machine(c, machine, facing)
 	return set_tile(c, int(bp["tile"]))
@@ -1128,54 +1151,90 @@ func complete_blueprint(c: Vector2i) -> bool:
 ## a vending machine per meal dispensed. Wear is keyed by the
 ## machine's anchor cell, so a multi-tile machine wears as one
 ## machine and one completed game wears it once, not once per player.
+## Rising-chance wear (Matt, 2026-12-26): each completed use of a
+## wearing machine rolls to break with probability
+## (uses_since_repair - 1) / (2 * limit), capped at 1. The first
+## use after a repair is always safe; a limit-3 machine then runs
+## 17%, 33%, 50%... (expected life ~3.8 uses) and a limit-5
+## machine 10%, 20%, 30%... (expected ~4.7), close to the old
+## deterministic limits with real variance. Returns true when
+## this use broke the machine. Exceptions: the trashcan's count
+## is fill, deterministic at 10 prevented messes; life support /
+## generator / reactor (limit 1) never wear from use, only from
+## being smashed (break_machine); coffee never wears from use,
+## only from refill (refill_coffee). Furniture never wears, so
+## add_wear on it returns false via the -1 limit. Wear is keyed
+## by anchor, so a multi-tile machine wears as one.
+const WEAR_CHANCE_CAP := 1.0
+
+
+static func wear_break_chance(uses_since_repair: int, limit: int) -> float:
+	if limit <= 0 or uses_since_repair <= 1:
+		return 0.0
+	return minf(float(uses_since_repair - 1) / float(2 * limit), WEAR_CHANCE_CAP)
+
+
 func add_wear(c: Vector2i) -> bool:
 	var anchor := machine_anchor(c)
 	var m := get_machine(anchor)
 	var limit := wear_limit_for(m)
-	if limit < 0:
+	if limit < 0 or m == Machine.COFFEE:
 		return false
-	var was_worn := wear_of(anchor) >= limit
+	if limit == 1:
+		return false  # break-only machines never wear from use
+	var was_worn := is_worn(anchor)
 	_wear[anchor] = wear_of(anchor) + 1
-	# Explicit bool: _wear[anchor] is Variant (Dictionary index),
-	# so := cannot infer the comparison's type (parse error).
-	var now_worn: bool = _wear[anchor] >= limit
-	# The moment a machine wears out its whole footprint stops
-	# blocking paths, so agents refresh those cells now. Before
-	# this emit the nav only learned a machine was worn when some
-	# door toggle happened to rebuild it.
-	if now_worn and not was_worn:
+	if m == Machine.TRASHCAN:
+		if wear_of(anchor) >= limit and not was_worn:
+			machines_changed.emit(machine_footprint_cells(anchor))
+		return is_worn(anchor)
+	if not was_worn and randf() < wear_break_chance(wear_of(anchor), limit):
+		_broken[anchor] = true
 		machines_changed.emit(machine_footprint_cells(anchor))
-	return now_worn
+		return true
+	return was_worn
 
 
-## A raider smashed this machine: set its wear straight to the
-## limit, so is_worn is true and it is unusable until a staff
-## member repairs it (repair erases the wear). Works for every
-## machine, including life support and generators, whose limit is
-## 1: they never wear from normal use, only from being broken.
-## Returns false when there is no machine here. Smashing any tile
-## of a multi-tile machine breaks the whole machine.
+## A raider smashed this machine: mark it broken, so is_worn is
+## true and it is unusable until a staff member repairs it
+## (repair clears the flag and the use count). Works for every
+## machine with a wear limit, including life support and
+## generators, whose limit is 1: they never wear from normal
+## use, only from being broken. A coffee machine on the smashed
+## tile breaks too. Returns false when there is no breakable
+## machine here. Smashing any tile of a multi-tile machine
+## breaks the whole machine.
 func break_machine(c: Vector2i) -> bool:
+	var broke := false
+	if _coffee.has(c) and not bool(_coffee[c].get("broken", false)):
+		_coffee[c]["broken"] = true
+		broke = true
 	var anchor := machine_anchor(c)
 	var m := get_machine(anchor)
 	var limit := wear_limit_for(m)
-	if limit < 0 or m == Machine.NONE:
-		return false
-	_wear[anchor] = limit
-	# Wear is per machine, not per tile: smashing any tile breaks
-	# the whole machine, so the whole footprint stops blocking
-	# paths. The old emit carried only the smashed cell.
-	machines_changed.emit(machine_footprint_cells(anchor))
-	return true
+	if limit >= 0 and m != Machine.NONE:
+		_broken[anchor] = true
+		broke = true
+		machines_changed.emit(machine_footprint_cells(anchor))
+	elif broke:
+		machines_changed.emit([c])
+	return broke
 
 
 func wear_of(c: Vector2i) -> int:
 	return int(_wear.get(machine_anchor(c), 0))
 
 
+## True when the machine at `c` is worn out / broken / full: a
+## failed wear roll or a smash (_broken), or a trashcan filled
+## to its limit. The use count alone no longer means worn.
 func is_worn(c: Vector2i) -> bool:
-	var limit := wear_limit_for(get_machine(machine_anchor(c)))
-	return limit >= 0 and wear_of(c) >= limit
+	var anchor := machine_anchor(c)
+	if _broken.has(anchor):
+		return true
+	if get_machine(anchor) == Machine.TRASHCAN:
+		return wear_of(anchor) >= wear_limit_for(Machine.TRASHCAN)
+	return false
 
 
 ## True when cell `c` blocks pathfinding: it holds a machine that
@@ -1200,26 +1259,120 @@ func blocks_path(c: Vector2i) -> bool:
 
 ## A staff repair resets the wear. Returns false if there was
 ## nothing to repair. Repairing any tile of a multi-tile machine
-## repairs the whole machine.
+## repairs the whole machine. A broken coffee machine on the
+## cell repairs first (its own job targets that cell; the table
+## under it is furniture and never worn).
 func repair(c: Vector2i) -> bool:
+	if _coffee.has(c) and bool(_coffee[c].get("broken", false)):
+		_coffee[c]["broken"] = false
+		_coffee[c]["refills"] = 0
+		machines_changed.emit([c])
+		return true
 	if not is_worn(c):
 		return false
 	var cells := machine_footprint_cells(c)
 	_wear.erase(machine_anchor(c))
-	# A repaired machine is solid again: agents refresh the whole
-	# footprint now, instead of routing through it until the next
-	# rebuild happened to fix the nav.
+	_broken.erase(machine_anchor(c))
 	machines_changed.emit(cells)
 	return true
 
 
-## All facilities that are currently worn out and need a repair job.
+## All facilities that are currently worn out and need a repair
+## job, plus broken coffee machines (keyed by their surface tile).
 func worn_cells() -> Array:
 	var out: Array = []
+	for c in _broken.keys():
+		out.append(c)
 	for c in _wear.keys():
-		if is_worn(c):
+		if get_machine(c) == Machine.TRASHCAN and is_worn(c) and not out.has(c):
+			out.append(c)
+	for c in _coffee.keys():
+		if bool(_coffee[c].get("broken", false)) and not out.has(c):
 			out.append(c)
 	return out
+
+
+# --- Coffee machines (Matt, 2026-12-26) -------------------------------
+## A coffee machine sits ON a table/bar tile, occupying that
+## surface segment. It is an overlay, not the tile's machine: the
+## table/bar keeps its category, seats and surface-mess blocking,
+## and coffee itself is category-neutral (absent from RoomMap's
+## category/need maps, like hygiene), so it never breaks a room
+## label. 3 cups per fill, free use and refill; wear rolls on
+## refill only. Sprite state coffee_<uses>.png shows cups left.
+const COFFEE_USES_PER_FILL := 3
+
+
+func has_coffee(c: Vector2i) -> bool:
+	return _coffee.has(c)
+
+
+func coffee_cells() -> Array:
+	return _coffee.keys()
+
+
+func coffee_uses(c: Vector2i) -> int:
+	if not _coffee.has(c):
+		return 0
+	return int(_coffee[c].get("uses", 0))
+
+
+func coffee_on(c: Vector2i) -> bool:
+	if not _coffee.has(c):
+		return false
+	return bool(_coffee[c].get("on", true))
+
+
+func coffee_broken(c: Vector2i) -> bool:
+	if not _coffee.has(c):
+		return false
+	return bool(_coffee[c].get("broken", false))
+
+
+## Place a coffee machine on a table/bar tile. Fails when the tile
+## holds no surface, already has coffee, or has a blueprint.
+func place_coffee(c: Vector2i) -> bool:
+	if not in_bounds(c) or _coffee.has(c) or has_blueprint(c):
+		return false
+	if not is_coffee_surface(get_machine(c)):
+		return false
+	_coffee[c] = {"uses": COFFEE_USES_PER_FILL, "refills": 0, "broken": false, "on": true}
+	machines_changed.emit([c])
+	return true
+
+
+func remove_coffee(c: Vector2i) -> bool:
+	if not _coffee.has(c):
+		return false
+	_coffee.erase(c)
+	machines_changed.emit([c])
+	return true
+
+
+## Take one cup. Returns false when empty, broken or switched off.
+func consume_coffee(c: Vector2i) -> bool:
+	if not _coffee.has(c) or coffee_broken(c) or not coffee_on(c):
+		return false
+	if coffee_uses(c) <= 0:
+		return false
+	_coffee[c]["uses"] = coffee_uses(c) - 1
+	machines_changed.emit([])
+	return true
+
+
+## Refill to full cups and roll wear (limit-5 curve, first refill
+## after repair safe). Returns true when this refill broke it:
+## then it needs repair, and another refill after that.
+func refill_coffee(c: Vector2i) -> bool:
+	if not _coffee.has(c) or coffee_broken(c):
+		return false
+	_coffee[c]["uses"] = COFFEE_USES_PER_FILL
+	_coffee[c]["refills"] = int(_coffee[c].get("refills", 0)) + 1
+	var broke: bool = randf() < wear_break_chance(int(_coffee[c]["refills"]), wear_limit_for(Machine.COFFEE))
+	if broke:
+		_coffee[c]["broken"] = true
+	machines_changed.emit([c] if broke else [])
+	return broke
 
 
 func add_mess(c: Vector2i, kind: int = MessKind.FLOOR, display: Vector2i = Vector2i(-9999, -9999)) -> void:

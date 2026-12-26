@@ -156,6 +156,7 @@ const SATISFACTION_JUKEBOX := 12.0  # a jukebox use satisfies like a sabacc game
 ## agent.gd.
 const SATISFACTION_SHOWER := 5.0
 const SATISFACTION_TOILET := 2.0
+const SATISFACTION_COFFEE := 4.0
 ## Windows: recreation regained per second per window in the room
 ## the guest is standing in, up to WINDOW_FUN_MAX. Small on
 ## purpose: a facility refills recreation at 25/s, so a view is a
@@ -677,6 +678,8 @@ func _demands() -> Array[String]:
 func _needs_by_urgency() -> Array:
 	var all_needs: Array = super._needs_by_urgency()
 	var demands: Array[String] = _demands()
+	if not demands.has("rest") and _coffee_timer > 0.0:
+		_coffee_timer = maxf(0.0, _coffee_timer - delta)  # no rest demand: buff still expires, no debt
 	var out: Array = []
 	for need_entry in all_needs:
 		var entry: Array = need_entry
@@ -1572,14 +1575,14 @@ func _tick_needs(delta: float) -> void:
 	# guest hungry afterwards.
 	if state != State.USING:
 		if demands.has("rest"):
-			rest = maxf(0.0, rest - Agent.rest_decay_rate(rest) * delta)
+			decay_rest(delta)
 		if demands.has("hunger"):
 			hunger = maxf(0.0, hunger - Agent.hunger_decay_rate(hunger) * delta)
 		if demands.has("recreation"):
 			recreation = maxf(0.0, recreation - Agent.fun_decay_rate(recreation) * delta)
 	else:
 		if _use_need != "rest" and demands.has("rest"):
-			rest = maxf(0.0, rest - Agent.rest_decay_rate(rest) * delta)
+			decay_rest(delta)
 		if _use_need != "hunger" and demands.has("hunger"):
 			hunger = maxf(0.0, hunger - Agent.hunger_decay_rate(hunger) * delta)
 		if _use_need != "recreation" and demands.has("recreation"):
@@ -1601,6 +1604,8 @@ func _tick_needs(delta: float) -> void:
 	var lowest := 100.0
 	var lowest_need := ""
 	for d in demands:
+		if d == "rest" and coffee_consequences_paused():
+			continue
 		if _need_value(d) < lowest:
 			lowest = _need_value(d)
 			lowest_need = d
@@ -2631,6 +2636,13 @@ func _start_wander() -> void:
 	# agent.gd). The 10% roll and the per-day caps live there;
 	# when it succeeds the agent is already claimed and pathed
 	# to a toilet or shower, so set the state and go.
+	if _try_coffee():
+		if _current_cell == _seat_cell:
+			_start_using()
+		else:
+			state = State.TO_FACILITY
+		status_changed.emit()
+		return
 	if _try_hygiene():
 		if _current_cell == _target_cell:
 			_start_using()
@@ -2796,6 +2808,22 @@ func _start_using() -> void:
 	# the timer runs the use (see _tick_using). The thought names
 	# the fixture, since _need_label("") is empty.
 	if _use_need.is_empty():
+		if _use_machine == StationGrid.Machine.COFFEE:
+			if not _grid.consume_coffee(_target_cell):
+				_release_all_claims()
+				_use_machine = StationGrid.Machine.NONE
+				state = State.IDLE
+				status_changed.emit()
+				return
+			_hygiene_timer = COFFEE_USE_TIME
+			_use_price = 0
+			_use_room_bonus_locked = {"amount": 0.0, "suffix": "", "label": ""}
+			thought = "Drinking coffee..."
+			_show_coffee_cup()
+			state = State.USING
+			_path.clear()
+			status_changed.emit()
+			return
 		_hygiene_timer = SHOWER_USE_TIME if _use_machine == StationGrid.Machine.SHOWER else TOILET_USE_TIME
 		_use_price = 0
 		_use_room_bonus_locked = {"amount": 0.0, "suffix": "", "label": ""}  # hygiene earns no room bonus
@@ -2917,6 +2945,8 @@ func _start_using() -> void:
 	# completion in _tick_using / finish_game; an aborted use
 	# never applies it. Games lock here too, at seating.
 	_use_room_bonus_locked = _use_room_bonus(_target_cell, _use_machine, _use_need)
+	if _use_need == "rest":
+		clear_coffee_buff()  # sleep forgives coffee debt
 	_use_fill = _fill_for_use()
 	_use_target = minf(100.0, _need_value(_use_need) + _use_fill)
 	status_changed.emit()
@@ -2929,6 +2959,15 @@ func _start_using() -> void:
 ## use. Called from _tick_using when _hygiene_timer reaches zero.
 func _finish_hygiene() -> void:
 	var machine := _use_machine
+	if machine == StationGrid.Machine.COFFEE:
+		start_coffee_buff()
+		_add_satisfaction(SATISFACTION_COFFEE, SAT_REASON_USE, "Coffee")
+		thought = "Coffee! Feeling sharp"
+		if _coffee_surface != NONE_CELL:
+			_leave_mess(false, _coffee_surface, StationGrid.MessKind.COFFEE)
+		else:
+			_leave_mess(false)
+		_coffee_surface = NONE_CELL
 	if machine == StationGrid.Machine.SHOWER:
 		_add_satisfaction(SATISFACTION_SHOWER, SAT_REASON_USE, "Shower")
 		_hygiene_shower_today += 1
@@ -2959,7 +2998,7 @@ func _tick_using(delta: float) -> void:
 		_release_all_claims()
 		_start_fleeing()
 		return
-	if _grid.get_machine(_target_cell) != _use_machine:
+	if _use_target_gone():
 		thought = "It is gone!"
 		# A hygiene use is a bonus, not a need: losing the toilet
 		# or shower mid-use costs no satisfaction, it just ends.
@@ -3547,6 +3586,7 @@ func _heal_room_mates(amount: float) -> void:
 
 
 func _start_floor_sleep() -> void:
+	clear_coffee_buff()
 	_release_all_claims()
 	_claim_current_tile()
 	_use_need = "rest"
@@ -4103,7 +4143,7 @@ func _on_machines_changed(cells: Array) -> void:
 			_start_departing()
 		return
 	if state == State.TO_FACILITY and _target_cell != NONE_CELL:
-		if _grid.get_machine(_target_cell) != _use_machine:
+		if _use_target_gone():
 			_decide()
 	elif state == State.USING:
 		_tick_using(0.0)

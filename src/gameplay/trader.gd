@@ -260,12 +260,12 @@ func _physics_process(delta: float) -> void:
 ## are met or the visit ends.
 func _tick_needs(delta: float) -> void:
 	if state != State.USING:
-		rest = maxf(0.0, rest - Agent.rest_decay_rate(rest) * delta)
+		decay_rest(delta)
 		hunger = maxf(0.0, hunger - Agent.hunger_decay_rate(hunger) * delta)
 		recreation = maxf(0.0, recreation - Agent.fun_decay_rate(recreation) * delta)
 	else:
 		if _use_need != "rest":
-			rest = maxf(0.0, rest - Agent.rest_decay_rate(rest) * delta)
+			decay_rest(delta)
 		if _use_need != "hunger":
 			hunger = maxf(0.0, hunger - Agent.hunger_decay_rate(hunger) * delta)
 		if _use_need != "recreation":
@@ -832,6 +832,21 @@ func _start_using() -> void:
 	# the timer runs the use (see _tick_using). The thought names
 	# the fixture, since _need_label("") is empty.
 	if _use_need.is_empty():
+		if _use_machine == StationGrid.Machine.COFFEE:
+			if not _grid.consume_coffee(_target_cell):
+				_release_all_claims()
+				_use_machine = StationGrid.Machine.NONE
+				state = State.IDLE
+				status_changed.emit()
+				return
+			_hygiene_timer = COFFEE_USE_TIME
+			_use_price = 0
+			thought = "Drinking coffee..."
+			_show_coffee_cup()
+			state = State.USING
+			_path.clear()
+			status_changed.emit()
+			return
 		_hygiene_timer = SHOWER_USE_TIME if _use_machine == StationGrid.Machine.SHOWER else TOILET_USE_TIME
 		_use_price = 0
 		thought = "Taking a shower..." if _use_machine == StationGrid.Machine.SHOWER else "Using the toilet..."
@@ -939,6 +954,8 @@ func _start_using() -> void:
 	# This use restores a fixed amount of its need, not a full
 	# refill: the fill comes from the machine/meal/drink, and the
 	# use completes when the need reaches the target.
+	if _use_need == "rest":
+		clear_coffee_buff()  # sleep forgives coffee debt
 	_use_fill = _fill_for_use()
 	_use_target = minf(100.0, _need_value(_use_need) + _use_fill)
 	status_changed.emit()
@@ -950,6 +967,14 @@ func _start_using() -> void:
 ## mess. Called from _tick_using when _hygiene_timer reaches zero.
 func _finish_hygiene() -> void:
 	var machine := _use_machine
+	if machine == StationGrid.Machine.COFFEE:
+		start_coffee_buff()
+		thought = "Coffee! Feeling sharp"
+		if _coffee_surface != NONE_CELL:
+			_leave_mess(false, _coffee_surface, StationGrid.MessKind.COFFEE)
+		else:
+			_leave_mess(false)
+		_coffee_surface = NONE_CELL
 	if machine == StationGrid.Machine.SHOWER:
 		_hygiene_shower_today += 1
 		thought = "Feeling fresh"
@@ -977,7 +1002,7 @@ func _tick_using(delta: float) -> void:
 		_release_all_claims()
 		_start_fleeing()
 		return
-	if _grid.get_machine(_target_cell) != _use_machine:
+	if _use_target_gone():
 		thought = "It is gone!"
 		_release_all_claims()
 		_meal_kind = ""
@@ -1661,7 +1686,7 @@ func _on_machines_changed(cells: Array) -> void:
 			start_leaving(_door_cell)
 		return
 	if state == State.TO_FACILITY and _target_cell != NONE_CELL:
-		if _grid.get_machine(_target_cell) != _use_machine:
+		if _use_target_gone():
 			_decide()
 	elif state == State.USING:
 		_tick_using(0.0)
@@ -1767,6 +1792,13 @@ func _start_wander() -> void:
 	# agent.gd). The 10% roll and the per-day caps live there;
 	# when it succeeds the agent is already claimed and pathed
 	# to a toilet or shower, so set the state and go.
+	if _try_coffee():
+		if _current_cell == _seat_cell:
+			_start_using()
+		else:
+			state = State.TO_FACILITY
+		status_changed.emit()
+		return
 	if _try_hygiene():
 		if _current_cell == _target_cell:
 			_start_using()

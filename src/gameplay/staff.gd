@@ -295,6 +295,7 @@ const REPAIR_TIME := 5.0  # seconds to repair a worn facility
 const CLEAN_TIME := 3.0  # seconds to clean a messy tile
 const COOK_TIME := 5.0  # seconds to cook one kitchen meal
 const BARTEND_TIME := 5.0  # seconds to bartend one drink, like cooking
+const REFILL_TIME := 5.0  # seconds to refill a coffee machine (Matt, 2026-12-26), free, Cook priority/skill
 const BUILD_BASE_TIME := 3.0  # seconds of labour before the cost adds time
 const BUILD_TIME_PER_CREDIT := 0.1  # a 1cr floor takes ~3s, a 40cr generator ~7s
 ## Heavy EVA suit timings (step 2, Skipper's numbers): suiting up
@@ -483,9 +484,9 @@ func _close_my_doors() -> void:
 func _move_speed() -> float:
 	# Suited (headlamp) and bots (own lights) ignore darkness.
 	if _suited:
-		return SPEED * SUITED_SPEED_FACTOR
+		return SPEED * SUITED_SPEED_FACTOR * coffee_speed_multiplier()
 	if is_bot:
-		return SPEED
+		return SPEED * coffee_speed_multiplier()
 	return super._move_speed()
 
 
@@ -621,6 +622,8 @@ func _work_time(kind: String, cell: Vector2i = NONE_CELL) -> float:
 		base = COOK_TIME
 	elif kind == "bartend":
 		base = BARTEND_TIME
+	elif kind == "refill":
+		base = REFILL_TIME
 	elif kind == "repair" or kind == "fix":
 		base = REPAIR_TIME
 	elif kind == "build":
@@ -651,7 +654,7 @@ func _work_time(kind: String, cell: Vector2i = NONE_CELL) -> float:
 	# bots returned above (own lights). Sampled at work start,
 	# at the worker's cell.
 	var dark := 1.0
-	if kind in ["repair", "fix", "clean", "cook", "bartend", "build"]:
+	if kind in ["repair", "fix", "clean", "cook", "bartend", "build", "refill"]:
 		dark = dark_work_multiplier_for(fixture_brightness())
 	return time * need_work_multiplier() * dark
 
@@ -671,7 +674,9 @@ func _skill_for_job(kind: String) -> int:
 		"cook":
 			return Skill.COOKING
 		"bartend":
-			return Skill.COOKING  # bartending is a cooking job: 5s at the production machine, like cooking a meal
+			return Skill.COOKING
+		"refill":
+			return Skill.COOKING  # refilling coffee is a cooking job  # bartending is a cooking job: 5s at the production machine, like cooking a meal
 		"hunt":
 			return Skill.COMBAT
 		"fight":
@@ -708,6 +713,8 @@ func skill_time_multiplier(skill: int) -> float:
 ## The lowest of the three needs: the one that sets the
 ## work-speed band, so one neglected need drags the member.
 func lowest_need() -> float:
+	if coffee_consequences_paused():
+		return minf(hunger, recreation)
 	return minf(rest, minf(hunger, recreation))
 
 
@@ -1195,7 +1202,7 @@ func _tick_needs(delta: float) -> void:
 	if is_bot:
 		return
 	hunger = maxf(0.0, hunger - Agent.hunger_decay_rate(hunger) * delta)
-	rest = maxf(0.0, rest - Agent.rest_decay_rate(rest) * delta)
+	decay_rest(delta)
 	recreation = maxf(0.0, recreation - Agent.fun_decay_rate(recreation) * delta)
 	# Windows: a room with a view is entertaining in itself. A staff
 	# member standing in a room with windows regains a little
@@ -1240,7 +1247,7 @@ func _tick_zero_needs(delta: float) -> void:
 		_starving = false
 	if _quitting or state == State.DEAD or state == State.COLLAPSED:
 		return
-	if rest <= 0.0 and state != State.FLOOR_SLEEPING and not (state == State.USING and _use_need == "rest"):
+	if rest <= 0.0 and not coffee_consequences_paused() and state != State.FLOOR_SLEEPING and not (state == State.USING and _use_need == "rest"):
 		_start_collapse()
 		return
 	if recreation <= 0.0 and state != State.TANTRUM and not (state == State.USING and _use_need == "recreation" and _game_started):
@@ -1851,6 +1858,7 @@ func try_meet_need(mode: String = "comfort") -> bool:
 			_use_target = 100.0
 			_release_all_claims()
 			_claim_current_tile()
+			clear_coffee_buff()
 			state = State.FLOOR_SLEEPING
 			thought = "Sleeping on the floor..."
 			status_changed.emit()
@@ -2073,6 +2081,21 @@ func _start_using() -> void:
 	# the timer runs the use (see _tick_using). The thought names
 	# the fixture, since _machine_label has no arm for it.
 	if _use_need.is_empty():
+		if _use_machine == StationGrid.Machine.COFFEE:
+			if not _grid.consume_coffee(_target_cell):
+				_release_all_claims()
+				_use_machine = StationGrid.Machine.NONE
+				state = State.IDLE
+				status_changed.emit()
+				return
+			_hygiene_timer = COFFEE_USE_TIME
+			_use_price = 0
+			thought = "Drinking coffee..."
+			_show_coffee_cup()
+			state = State.USING
+			_path.clear()
+			status_changed.emit()
+			return
 		_hygiene_timer = SHOWER_USE_TIME if _use_machine == StationGrid.Machine.SHOWER else TOILET_USE_TIME
 		_use_price = 0
 		thought = "Taking a shower..." if _use_machine == StationGrid.Machine.SHOWER else "Using the toilet..."
@@ -2174,6 +2197,8 @@ func _start_using() -> void:
 	# This use restores a fixed amount of its need, not a full
 	# refill: the fill comes from the machine/meal/drink, and the
 	# use completes when the need reaches the target.
+	if _use_need == "rest":
+		clear_coffee_buff()  # sleep forgives coffee debt
 	_use_fill = _fill_for_use()
 	_use_target = minf(100.0, _need_value(_use_need) + _use_fill)
 	status_changed.emit()
@@ -2187,6 +2212,14 @@ func _start_using() -> void:
 ## reaches zero.
 func _finish_hygiene() -> void:
 	var machine := _use_machine
+	if machine == StationGrid.Machine.COFFEE:
+		start_coffee_buff()
+		thought = "Coffee! Feeling sharp"
+		if _coffee_surface != NONE_CELL:
+			_leave_mess(false, _coffee_surface, StationGrid.MessKind.COFFEE)
+		else:
+			_leave_mess(false)
+		_coffee_surface = NONE_CELL
 	if machine == StationGrid.Machine.SHOWER:
 		_hygiene_shower_today += 1
 		thought = "Feeling fresh"
@@ -2207,7 +2240,7 @@ func _finish_hygiene() -> void:
 
 
 func _tick_using(delta: float) -> void:
-	if _grid.get_machine(_target_cell) != _use_machine:
+	if _use_target_gone():
 		thought = "It is gone!"
 		_release_all_claims()
 		_use_need = ""
@@ -2402,6 +2435,8 @@ func _step_off_poi() -> bool:
 ## list reads as 0 — a bot has no fight/build/hunt entry, and never
 ## takes those jobs anyway (see assign_job).
 func job_priority(kind: String) -> int:
+	if kind == "refill":
+		kind = "cook"  # coffee refill rides the Cook priority
 	return int(_job_priorities.get(kind, 0))
 
 
@@ -2640,6 +2675,15 @@ func _claim_and_go(job: Dictionary, cell: Vector2i, suited_spots: bool) -> bool:
 		if not _claim_facility_and_tile(cell, spot, machine):
 			_release_all_claims()
 			return false
+	elif job["kind"] == "refill":
+		if not _grid.has_coffee(cell) or _grid.coffee_broken(cell) or _grid.coffee_uses(cell) > 0:
+			return false
+		var refill_seat := _best_seat(cell, StationGrid.Machine.COFFEE)
+		if refill_seat.is_empty():
+			return false
+		if not _claim_facility_and_tile(cell, refill_seat["seat"], StationGrid.Machine.COFFEE):
+			_release_all_claims()
+			return false
 	elif job["kind"] == "cook" or job["kind"] == "bartend":
 		var prod_machine := _grid.get_machine(cell)
 		var seat_info := _best_seat(cell, prod_machine)
@@ -2648,6 +2692,12 @@ func _claim_and_go(job: Dictionary, cell: Vector2i, suited_spots: bool) -> bool:
 		var work_seat: Vector2i = seat_info["seat"]
 		if not _claim_facility_and_tile(cell, work_seat, prod_machine):
 			return false
+	elif job["kind"] == "refill":
+		# Free refill to 3 cups; the wear roll happens here, on
+		# refill only (Matt, 2026-12-26). A break means a repair
+		# job next, then another refill.
+		if _grid.has_coffee(cell) and not _grid.coffee_broken(cell) and _grid.coffee_uses(cell) <= 0:
+			_grid.refill_coffee(cell)
 	elif job["kind"] == "build":
 		# Build from next door: the site itself may be space, or
 		# about to become a wall, so the staff member stands on
@@ -2820,6 +2870,8 @@ func _job_label(job: Dictionary) -> String:
 
 func _job_label_inner(job: Dictionary) -> String:
 	if job["kind"] == "repair":
+		if _grid != null and _grid.has_coffee(job["cell"]) and _grid.coffee_broken(job["cell"]):
+			return "repair the coffee machine"
 		return "repair the %s" % _machine_label(_grid.get_machine(job["cell"]))
 	if job["kind"] == "fix":
 		if _grid.is_door_broken(job["cell"]):
@@ -2829,6 +2881,8 @@ func _job_label_inner(job: Dictionary) -> String:
 		if bool(job.get("gourmet", false)):
 			return "cook a gourmet meal in the gourmet kitchen"
 		return "cook a meal in the kitchen"
+	if job["kind"] == "refill":
+		return "refill the coffee machine"
 	if job["kind"] == "bartend":
 		return "bartend a drink at the %s" % _machine_label(_grid.get_machine(job["cell"]))
 	if job["kind"] == "hunt":
@@ -2895,6 +2949,8 @@ func _machine_label(machine: int) -> String:
 			return "generator"
 		StationGrid.Machine.FUEL_PUMP:
 			return "fuel pump"
+		StationGrid.Machine.COFFEE:
+			return "coffee machine"
 		StationGrid.Machine.FUEL_TANK:
 			return "fuel tank"
 		StationGrid.Machine.LARGE_FUEL_TANK:
@@ -2918,6 +2974,8 @@ func _start_working() -> void:
 		thought = "Cooking a gourmet meal..." if bool(_job.get("gourmet", false)) else "Cooking..."
 	elif _job["kind"] == "bartend":
 		thought = "Bartending..."
+	elif _job["kind"] == "refill":
+		thought = "Refilling coffee..."
 	elif _job["kind"] == "build":
 		thought = "Building..."
 	else:
@@ -3409,6 +3467,13 @@ func _try_hygiene() -> bool:
 	if _suited:
 		return false
 	return super._try_hygiene()
+
+
+## No coffee in the rig, and bots/for-sale stock never drink it.
+func _try_coffee() -> bool:
+	if _suited or is_bot or is_for_sale:
+		return false
+	return super._try_coffee()
 
 
 ## Hunting: the staff member is in the rat's room and shoots every
@@ -4244,7 +4309,13 @@ func _tick_idle(delta: float) -> void:
 		_pet_retry_timer -= delta
 		if _pet_retry_timer <= 0.0:
 			_pet_retry_timer = 2.0
-			if _try_hygiene():
+			if _try_coffee():
+				if _current_cell == _seat_cell:
+					_start_using()
+				else:
+					state = State.TO_FACILITY
+				status_changed.emit()
+			elif _try_hygiene():
 				if _current_cell == _target_cell:
 					_start_using()
 				else:
@@ -4712,7 +4783,7 @@ func _on_machines_changed(cells: Array) -> void:
 		# A fixture the staff member was heading for or using may
 		# be gone. This is not a job, so there is no job_failed to
 		# emit: just release and go idle, and Main will re-decide.
-		if _grid.get_machine(_target_cell) != _use_machine:
+		if _use_target_gone():
 			_release_all_claims()
 			_use_need = ""
 			_scheduled_sleep = false

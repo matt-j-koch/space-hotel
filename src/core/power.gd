@@ -22,6 +22,7 @@ var _grid: StationGrid = null
 var _generated := 0  # total power produced by generators that are on
 var _used := 0  # total power drawn by powered machines
 var _powered := {}  # Vector2i -> true; machines currently receiving power
+var _coffee_powered := {}  # Vector2i -> true; coffee machines (overlay on a table/bar tile) receiving power, keyed apart from the surface machine
 var _staffbot_count := 0  # staffbots aboard, set by Main before update()
 var _powered_staffbots := 0  # staffbots currently receiving power
 var _bonus := 0  # temporary extra capacity (blue solar flare event, +50 for 60s); Main owns the timer
@@ -42,6 +43,7 @@ func update() -> void:
 	_generated = 0
 	_used = 0
 	_powered.clear()
+	_coffee_powered.clear()
 	# Life support first: air is life-or-death, so it never loses
 	# power to a bed or a vending machine. Everything else is
 	# powered in the order it was built (machine_cells is insertion
@@ -75,6 +77,12 @@ func update() -> void:
 			others.append(c)
 	_generated += _bonus
 	var ordered: Array = life_support + others
+	# Coffee machines draw 1 each, after ordinary machines in
+	# placement order; broken or switched-off ones draw nothing.
+	var coffee_ordered: Array = []
+	for c in _grid.coffee_cells():
+		if _grid.coffee_on(c) and not _grid.coffee_broken(c):
+			coffee_ordered.append(c)
 	var remaining := _generated
 	for c in ordered:
 		var m := _grid.get_machine(c)
@@ -83,6 +91,11 @@ func update() -> void:
 			_powered[c] = true
 			remaining -= cost
 			_used += cost
+	for c in coffee_ordered:
+		if 1 <= remaining:
+			_coffee_powered[c] = true
+			remaining -= 1
+			_used += 1
 	# Staffbots draw last, after every machine: life support and
 	# fixtures keep their power first, and a staffbot that does not
 	# fit in what is left shuts down. Main reads
@@ -121,6 +134,13 @@ func powered_staffbot_count() -> int:
 ## power. Generators and reactors are powered when they are on
 ## (they produce). A machine with no power is unusable, exactly as
 ## if switched off.
+## True when the coffee machine on `cell` is on and powered.
+func is_coffee_powered(cell: Vector2i) -> bool:
+	if _grid == null:
+		return true
+	return _grid.coffee_on(cell) and _coffee_powered.has(cell)
+
+
 func is_powered(cell: Vector2i) -> bool:
 	if _grid == null:
 		return true
@@ -158,6 +178,9 @@ func deficit() -> int:
 				demand += int(StationGrid.POWER_USE.get(_grid.get_machine(c), 0))
 	# Staffbots draw whether or not they are powered: an unpowered
 	# bot is a shortfall, like an unpowered machine.
+		for c in _grid.coffee_cells():
+			if _grid.coffee_on(c) and not _grid.coffee_broken(c):
+				demand += 1
 	demand += _staffbot_count * STAFFBOT_POWER
 	return maxi(0, demand - _generated)
 

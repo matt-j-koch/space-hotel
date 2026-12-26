@@ -257,6 +257,19 @@ const SHOWER_USE_TIME := 20.0
 const TOILET_USE_TIME := 8.0
 const SHOWER_CAP_PER_DAY := 1
 const TOILET_CAP_PER_DAY := 3
+## Coffee (Matt, 2026-12-26): a free hygiene-style use, 4s, then
+## a 60s buff: +15% movement, rest decay deferred as debt that
+## lands over ~5s at expiry. Consequences of low rest (guest
+## satisfaction drain, staff collapse, work-speed penalty) pause
+## while buffed and while the debt lands; satisfaction is never
+## retroactively charged. Sleeping before expiry forgives debt.
+const COFFEE_USE_TIME := 4.0
+const COFFEE_BUFF_TIME := 60.0
+const COFFEE_DEBT_LAND_TIME := 5.0
+const COFFEE_SPEED_MULT := 1.15
+const COFFEE_CHANCE := 0.15
+const COFFEE_CHANCE_TIRED := 0.40
+const COFFEE_TIRED_REST := 50.0
 
 var rest := 100.0
 var hunger := 100.0
@@ -337,6 +350,10 @@ var _drink_kind := ""  # for the bar: "beer" | "wine" | "liquor"; empty for othe
 var _hygiene_toilet_today := 0  # toilets used today (cap TOILET_CAP_PER_DAY)
 var _hygiene_shower_today := 0  # showers used today (cap SHOWER_CAP_PER_DAY)
 var _hygiene_timer := 0.0  # seconds left in a toilet/shower use; a hygiene use is timed, not a need refill
+var _coffee_timer := 0.0  # seconds of coffee buff left; 0 = not buffed
+var _coffee_debt := 0.0  # rest decay deferred while buffed, lands at expiry
+var _coffee_landing := 0.0  # seconds left of debt landing after expiry
+var _coffee_surface := NONE_CELL  # table/bar anchor the cup sits on, or NONE_CELL for in-hand
 var _game_anchor := NONE_CELL  # for a multi-agent game (sabacc / holo-chess): the POI anchor cell of the game this agent is seated at; NONE_CELL when not in a game
 var _game_id := 0  # the Main-owned game session this agent is playing in; 0 when not in one (Main assigns it in _update_games)
 var _game_started := false  # true once the game session has started (enough players seated); a lone player waiting for a partner does not refill their need
@@ -793,7 +810,7 @@ func _path_to(target: Vector2i) -> Array[Vector2i]:
 func _move_speed() -> float:
 	# Darkness slows indoor movement (Matt, 2026-12-23); staff
 	# override exempts suited/bot. Pathfinding ignores light.
-	return SPEED * dark_move_multiplier_for(fixture_brightness())
+	return SPEED * dark_move_multiplier_for(fixture_brightness()) * coffee_speed_multiplier()
 
 
 func _move_along_path(delta: float) -> void:
@@ -1508,7 +1525,7 @@ func _default_seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector
 					anchor + Vector2i(0, -1), anchor + Vector2i(1, -1),
 					anchor + Vector2i(0, 1), anchor + Vector2i(1, 1),
 				]
-		StationGrid.Machine.DINING, StationGrid.Machine.TELESCOPE, StationGrid.Machine.KITCHEN, StationGrid.Machine.BAR, StationGrid.Machine.JUKEBOX, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.REC_CONSOLE:
+		StationGrid.Machine.COFFEE, StationGrid.Machine.DINING, StationGrid.Machine.TELESCOPE, StationGrid.Machine.KITCHEN, StationGrid.Machine.BAR, StationGrid.Machine.JUKEBOX, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.REC_CONSOLE:
 			seats = [
 				anchor + Vector2i(0, -1), anchor + Vector2i(0, 1),
 				anchor + Vector2i(-1, 0), anchor + Vector2i(1, 0),
@@ -1530,6 +1547,19 @@ func _default_seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector
 ## exactly as before.
 func _seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector2i]:
 	var seats := _default_seats_for_facility(anchor, machine)
+	# A coffee machine occupies its surface segment: seats beside
+	# that tile are displaced for dining/bar use (Matt, 2026-12-26).
+	if StationGrid.is_coffee_surface(machine):
+		var kept: Array[Vector2i] = []
+		for seat in seats:
+			var displaced := false
+			for d in DIRS:
+				var n: Vector2i = seat + d
+				if _grid.has_coffee(n) and _grid.machine_anchor(n) == anchor:
+					displaced = true
+			if not displaced:
+				kept.append(seat)
+		seats = kept
 	var chaired: Array[Vector2i] = []
 	for seat in seats:
 		if StationGrid.is_chair(_grid.get_machine(seat)):
@@ -1620,8 +1650,71 @@ func _best_bed_tile(anchor: Vector2i, machine: int = StationGrid.Machine.DOUBLE_
 	return best
 
 
-## Reset the per-day hygiene counters (toilet 3/day, shower 1/day).
-## Main calls this at midnight (see Main._reset_hygiene_counts).
+## Coffee buff state (Matt, 2026-12-26).
+## True when the facility being headed to / used is gone. Coffee
+## is an overlay, so its tile's machine is the table/bar under it.
+func _use_target_gone() -> bool:
+	if _use_machine == StationGrid.Machine.COFFEE:
+		return not _grid.has_coffee(_target_cell)
+	return _grid.get_machine(_target_cell) != _use_machine
+
+
+func coffee_buffed() -> bool:
+	return _coffee_timer > 0.0
+
+
+## Low-rest consequences pause while buffed and while debt lands.
+func coffee_consequences_paused() -> bool:
+	return _coffee_timer > 0.0 or _coffee_landing > 0.0
+
+
+func coffee_speed_multiplier() -> float:
+	return COFFEE_SPEED_MULT if _coffee_timer > 0.0 else 1.0
+
+
+func start_coffee_buff() -> void:
+	_coffee_timer = COFFEE_BUFF_TIME
+	_coffee_debt = 0.0
+	_coffee_landing = 0.0
+
+
+## Sleep forgives the debt (and ends the buff).
+func clear_coffee_buff() -> void:
+	_coffee_timer = 0.0
+	_coffee_debt = 0.0
+	_coffee_landing = 0.0
+
+
+## Rest decay for one tick, coffee-aware: while buffed the decay
+## that would have happened accrues as debt (piecewise rate at
+## the would-be rest value, capped at current rest); at expiry
+## the debt lands evenly over COFFEE_DEBT_LAND_TIME. Called by
+## subclasses instead of decaying rest directly. When rest is
+## being refilled by sleep the caller does not call this, and
+## starting sleep clears the buff (clear_coffee_buff).
+func decay_rest(delta: float) -> void:
+	if _coffee_timer > 0.0:
+		_coffee_timer -= delta
+		var would_be: float = maxf(0.0, rest - _coffee_debt)
+		_coffee_debt = minf(rest, _coffee_debt + rest_decay_rate(would_be) * delta)
+		if _coffee_timer <= 0.0:
+			_coffee_timer = 0.0
+			_coffee_landing = COFFEE_DEBT_LAND_TIME if _coffee_debt > 0.0 else 0.0
+		return
+	if _coffee_landing > 0.0:
+		var step: float = minf(_coffee_debt, _coffee_debt * delta / _coffee_landing)
+		rest = maxf(0.0, rest - step)
+		_coffee_debt -= step
+		_coffee_landing -= delta
+		if _coffee_landing <= 0.0 or _coffee_debt <= 0.001:
+			if _coffee_debt > 0.0:
+				rest = maxf(0.0, rest - _coffee_debt)
+			_coffee_debt = 0.0
+			_coffee_landing = 0.0
+		return
+	rest = maxf(0.0, rest - rest_decay_rate(rest) * delta)
+
+
 func reset_hygiene_counts() -> void:
 	_hygiene_toilet_today = 0
 	_hygiene_shower_today = 0
@@ -1671,6 +1764,102 @@ func _try_hygiene() -> bool:
 ## not worn, breathable for this agent, free tile, reachable), or
 ## NONE_CELL when none is usable. Toilets and showers never wear,
 ## so the worn check is a safety net, not a rule.
+## Coffee: like hygiene, sought while wandering (more eagerly
+## when tired), never while already buffed or landing debt (no
+## refresh). Claims the coffee machine tile and an adjacent seat;
+## seats beside a free table/bar surface are preferred so the cup
+## can sit on it, otherwise the cup is in hand (consume anywhere).
+func _try_coffee() -> bool:
+	if coffee_consequences_paused():
+		return false
+	var chance: float = COFFEE_CHANCE_TIRED if rest < COFFEE_TIRED_REST else COFFEE_CHANCE
+	if randf() >= chance:
+		return false
+	var best_cell := NONE_CELL
+	var best_seat := NONE_CELL
+	var best_path: Array[Vector2i] = []
+	var best_score := 1000000
+	for c in _grid.coffee_cells():
+		var cell: Vector2i = c
+		if _grid.coffee_uses(cell) <= 0 or _grid.coffee_broken(cell) or not _grid.coffee_on(cell):
+			continue
+		if _power != null and not _power.is_coffee_powered(cell):
+			continue
+		if _grid.has_surface_mess(cell):
+			continue
+		if _reservations != null and not _reservations.is_facility_free(cell, agent_id()):
+			continue
+		for seat in _seats_for_facility(cell, StationGrid.Machine.COFFEE):
+			if _grid.get_tile(seat) != StationGrid.Tile.FLOOR:
+				continue
+			var seat_machine := _grid.get_machine(seat)
+			if seat_machine != StationGrid.Machine.NONE and not StationGrid.is_chair(seat_machine):
+				continue
+			if not _seat_is_breathable(seat):
+				continue
+			if _reservations != null and not _reservations.is_tile_free(seat, agent_id()):
+				continue
+			var path := _path_to(seat)
+			if path.is_empty() and seat != _current_cell:
+				continue
+			# Prefer a seat beside a free table/bar surface.
+			var score: int = path.size() * 2
+			if _coffee_surface_beside(seat, cell) == NONE_CELL:
+				score += 100
+			if score < best_score:
+				best_score = score
+				best_cell = cell
+				best_seat = seat
+				best_path = path
+	if best_cell == NONE_CELL:
+		return false
+	if not _claim_facility_and_seat(best_cell, best_seat, StationGrid.Machine.COFFEE):
+		return false
+	_target_cell = best_cell
+	_seat_cell = best_seat
+	_use_machine = StationGrid.Machine.COFFEE
+	_use_need = ""
+	_scheduled_sleep = false
+	_meal_kind = ""
+	_drink_kind = ""
+	_coffee_surface = _coffee_surface_beside(best_seat, best_cell)
+	_path = best_path
+	_path_index = 0
+	return true
+
+
+## A free table/bar surface anchor beside `seat` (not the coffee
+## machine's own tile, which it occupies), or NONE_CELL.
+func _coffee_surface_beside(seat: Vector2i, coffee_cell: Vector2i) -> Vector2i:
+	for d in DIRS:
+		var n: Vector2i = seat + d
+		if n == coffee_cell:
+			continue
+		if StationGrid.is_coffee_surface(_grid.get_machine(n)) and not _grid.has_surface_mess(n) and not _grid.has_coffee(n):
+			return _grid.machine_anchor(n)
+	return NONE_CELL
+
+
+## Show the coffee cup: on the preferred surface tile nearest the
+## seat, else in hand (displayed on the agent's tile).
+func _show_coffee_cup() -> void:
+	if _grid == null:
+		return
+	if _coffee_surface != NONE_CELL:
+		var display := _coffee_surface
+		var best_dist := 999999
+		for c in _grid.machine_footprint_cells(_coffee_surface):
+			if _grid.has_coffee(c):
+				continue
+			var dist: int = abs(c.x - _current_cell.x) + abs(c.y - _current_cell.y)
+			if dist < best_dist:
+				best_dist = dist
+				display = c
+		_grid.add_serving(agent_id(), "coffee", 1, _coffee_surface, display, _current_cell)
+	else:
+		_grid.add_serving(agent_id(), "coffee", 1, _target_cell, _current_cell, _current_cell)
+
+
 func _find_hygiene_machine(machine: int) -> Vector2i:
 	var best := NONE_CELL
 	var best_len := 1000000

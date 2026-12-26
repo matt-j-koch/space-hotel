@@ -169,7 +169,7 @@ const TIER_LABELS := {
 ##   Extras I: fern, fountain, polished wall
 const TIER_MACHINES := {
 	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.SUIT_RACK],
-	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN],
+	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE],
 	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING, StationGrid.Machine.LIFE_SUPPORT_MK_II],
 	"dining_1": [StationGrid.Machine.DINING, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
 	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH, StationGrid.Machine.REFRIGERATOR],
@@ -3736,6 +3736,13 @@ func _refresh_jobs() -> void:
 					wine_in_flight += 1
 				StationGrid.Machine.LIQUOR_SHELF:
 					liquor_in_flight += 1
+	# Coffee refill (Matt, 2026-12-26): an empty, unbroken coffee
+	# machine gets one refill job (Cook priority in staff.gd).
+	for c in _grid.coffee_cells():
+		if _grid.coffee_uses(c) > 0 or _grid.coffee_broken(c):
+			continue
+		if not _job_exists("refill", c) and not _job_assigned("refill", c):
+			_jobs.append({"kind": "refill", "cell": c})
 	# Hunting: combat is not 1-on-1 — several staff may hunt the
 	# same rat, so each rat gets one hunt job per staff member (up
 	# to the staff count), not one hunt job total. A hunt is keyed

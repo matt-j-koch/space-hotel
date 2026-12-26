@@ -420,8 +420,8 @@ const ROOM_TIERS := {
 	## or 1 gourmet kitchen, matching the Kitchen tiers' shape.
 	"Diner": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.VENDING: 1}]]},
-		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.CHAIR: 1}], [{StationGrid.Machine.KITCHEN: 1}]]},
-		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}], [{StationGrid.Machine.DINING: 3}], [{StationGrid.Machine.CHAIR: 3}], [{StationGrid.Machine.KITCHEN: 2}, {StationGrid.Machine.GOURMET_KITCHEN: 1}]]},
+		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.CHAIR: 1}], [{StationGrid.Machine.KITCHEN: 1}], [{StationGrid.Machine.COFFEE: 1}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}], [{StationGrid.Machine.DINING: 3}], [{StationGrid.Machine.CHAIR: 3}], [{StationGrid.Machine.KITCHEN: 2}, {StationGrid.Machine.GOURMET_KITCHEN: 1}], [{StationGrid.Machine.COFFEE: 1}]]},
 	],
 	"Tavern": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.BAR: 1}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
@@ -1680,6 +1680,12 @@ func _machine_counts(room: Room) -> Dictionary:
 		if _grid.machine_anchor(c) != c:
 			continue
 		counts[m] = int(counts.get(m, 0)) + 1
+	# Coffee machines overlay a table/bar tile, so they are not in
+	# the anchor scan above; count them here (category-neutral:
+	# absent from CATEGORY/NEED maps, never breaks a label).
+	for c in room.cells:
+		if _grid.has_coffee(c):
+			counts[StationGrid.Machine.COFFEE] = int(counts.get(StationGrid.Machine.COFFEE, 0)) + 1
 	return counts
 
 
@@ -1752,6 +1758,7 @@ const TIER_ITEM_NAMES := {
 	StationGrid.Machine.FUEL_TANK: "Fuel tank",
 	StationGrid.Machine.LARGE_FUEL_TANK: "Large fuel tank",
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: "Very large fuel tank",
+	StationGrid.Machine.COFFEE: "Coffee machine",
 }
 
 
