@@ -2692,12 +2692,6 @@ func _claim_and_go(job: Dictionary, cell: Vector2i, suited_spots: bool) -> bool:
 		var work_seat: Vector2i = seat_info["seat"]
 		if not _claim_facility_and_tile(cell, work_seat, prod_machine):
 			return false
-	elif job["kind"] == "refill":
-		# Free refill to 3 cups; the wear roll happens here, on
-		# refill only (Matt, 2026-12-26). A break means a repair
-		# job next, then another refill.
-		if _grid.has_coffee(cell) and not _grid.coffee_broken(cell) and _grid.coffee_uses(cell) <= 0:
-			_grid.refill_coffee(cell)
 	elif job["kind"] == "build":
 		# Build from next door: the site itself may be space, or
 		# about to become a wall, so the staff member stands on
@@ -3051,6 +3045,15 @@ func _finish_work() -> void:
 			elif prod == StationGrid.Machine.LIQUOR_SHELF:
 				_food.add_liquor()
 		_grid.add_wear(cell)
+	elif job["kind"] == "refill":
+		# Free refill to 3 cups; the wear roll happens here, in
+		# refill_coffee, on refill only (Matt, 2026-12-26). A
+		# break means a repair job next, then another refill.
+		# Revalidate at completion: the machine may have been
+		# erased, broken or refilled while this member worked.
+		# Marker: REFILL_FINISHES_IN_FINISH_WORK.
+		if _grid.has_coffee(cell) and not _grid.coffee_broken(cell) and _grid.coffee_uses(cell) <= 0:
+			_grid.refill_coffee(cell)
 	elif job["kind"] == "build":
 		# Completion-moment revalidation (Matt's two-builder
 		# playtest 2026-12-15): Main's guard at assignment
@@ -3071,8 +3074,11 @@ func _finish_work() -> void:
 			# player erased it), complete_blueprint returns
 			# false and nothing is built; the job just ends.
 			_grid.complete_blueprint(cell)
-	else:
+	elif job["kind"] == "clean":
 		_grid.remove_mess(cell)
+	# Any other kind finishing here does nothing: the old bare
+	# else removed mess for every unhandled kind, which is how
+	# a refill job silently cleaned instead of refilling.
 	_job = {}
 	_target_cell = NONE_CELL
 	_release_all_claims()
