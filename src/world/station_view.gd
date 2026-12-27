@@ -409,9 +409,12 @@ const MACHINE_STRIP_TEXTURES := {
 ## light source cell and occlusion are unchanged; machines draw
 ## above walls, so the offset sprite sits on the face. North
 ## wall: up into the big south face. East/west: sideways into
-## the narrow side face. South wall: down onto the top edge
-## (its face points away). Tune these four numbers to the art.
-const WALL_LIGHT_FACE_OFFSETS := [Vector2(0, -20), Vector2(12, 0), Vector2(0, 12), Vector2(-12, 0)]
+## the narrow side face. South wall: no offset — its face
+## points away and the south sprite already hugs the bottom
+## edge of its cell, so it sits flush on the wall's top edge
+## in the room (Matt, 2026-12-27: +12 floated it over the
+## wall's dark top). Tune these four numbers to the art.
+const WALL_LIGHT_FACE_OFFSETS := [Vector2(0, -20), Vector2(12, 0), Vector2(0, 0), Vector2(-12, 0)]
 
 
 const TILE_COLORS := {
