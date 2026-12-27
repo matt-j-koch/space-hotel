@@ -384,8 +384,8 @@ const ROOM_TIERS := {
 	"Crew Quarters": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.CREW_BUNK: 1}], [{StationGrid.Machine.REC_CONSOLE: 1}], [{StationGrid.Machine.CHAIR: 1}]]},
 		{"min_size": Vector2i(4, 3), "slots": [[{StationGrid.Machine.CREW_BUNK: 2}], [{StationGrid.Machine.REC_CONSOLE: 2}], [{StationGrid.Machine.CHAIR: 2}], [{StationGrid.Machine.PLANT: 1}]]},
-		{"min_size": Vector2i(5, 4), "slots": [[{StationGrid.Machine.CREW_BUNK: 2}], [{StationGrid.Machine.REC_CONSOLE: 4}], [{StationGrid.Machine.CHAIR: 4}], [{StationGrid.Machine.PLANT: 1}], [{StationGrid.Machine.LAMP: 1}], [{"WINDOW": 1}]]},
-		{"min_size": Vector2i(8, 4), "slots": [[{StationGrid.Machine.CREW_BUNK: 4}], [{StationGrid.Machine.REC_CONSOLE: 4}], [{StationGrid.Machine.CHAIR: 4}], [{StationGrid.Machine.PLANT: 2}], [{StationGrid.Machine.SHOWER: 2}], [{"WINDOW": 2}]]},
+		{"min_size": Vector2i(5, 4), "slots": [[{StationGrid.Machine.CREW_BUNK: 2}], [{StationGrid.Machine.REC_CONSOLE: 4}], [{StationGrid.Machine.CHAIR: 4}], [{StationGrid.Machine.PLANT: 1}], [{StationGrid.Machine.LAMP: 1}], [{"WINDOW": 1}], [{StationGrid.Machine.COFFEE: 1}]]},
+		{"min_size": Vector2i(8, 4), "slots": [[{StationGrid.Machine.CREW_BUNK: 4}], [{StationGrid.Machine.REC_CONSOLE: 4}], [{StationGrid.Machine.CHAIR: 4}], [{StationGrid.Machine.PLANT: 2}], [{StationGrid.Machine.SHOWER: 2}], [{"WINDOW": 2}], [{StationGrid.Machine.COFFEE: 1}]]},
 	],
 	## Medbay (Matt added to the sheet Rooms tab 2026-12-15;
 ## previously an untiered utility fallback). Renowned buff:
@@ -1353,6 +1353,28 @@ func _on_mess_changed() -> void:
 ## plant_count are still computed here: the window count feeds
 ## the passive recreation boost in guest.gd, staff.gd and
 ## trader.gd, and both counts feed the tier checks.
+## True when every Dining/Bar machine in the room is a 1x1
+## table/bar fully occupied by a coffee machine (Matt,
+## 2026-12-27: top Crew Quarters tiers require coffee, and
+## coffee only mounts on a table/bar surface). Such a surface
+## is a coffee stand — its seats are displaced, it serves no
+## meals or drinks — so it does not mix a Dining/Bar function
+## into Crew Quarters. A bare table/bar, or a large/elegant
+## table with dining seats left, still mixes.
+func _only_coffee_stands(room: Room) -> bool:
+	for c in room.cells:
+		var m := _grid.get_machine(c)
+		if m != StationGrid.Machine.DINING and m != StationGrid.Machine.BAR and m != StationGrid.Machine.LARGE_TABLE and m != StationGrid.Machine.ELEGANT_TABLE:
+			continue
+		if _grid.machine_anchor(c) != c:
+			continue
+		if m == StationGrid.Machine.LARGE_TABLE or m == StationGrid.Machine.ELEGANT_TABLE:
+			return false
+		if not _grid.has_coffee(c):
+			return false
+	return true
+
+
 func _compute_types() -> void:
 	for room in rooms:
 		room.room_type = ""
@@ -1425,10 +1447,19 @@ func _compute_types() -> void:
 		elif categories.has("Crew Quarters"):
 			# Crew Quarters keeps its earlier precedence: alone
 			# it tiers as Crew Quarters, mixed with any other
-			# category it is multi-purpose. Its served needs are
-			# the staff needs, so bunk and rec console dedication
-			# (agent.gd) keeps working.
-			if categories.size() == 1:
+			# category it is multi-purpose — except a coffee
+			# stand (1x1 table/bar fully occupied by coffee,
+			# required by the top two tiers, Matt 2026-12-27),
+			# which serves no meals or drinks. Its served needs
+			# are the staff needs, so bunk and rec console
+			# dedication (agent.gd) keeps working.
+			var crew_alone: bool = categories.size() == 1
+			if not crew_alone and _only_coffee_stands(room):
+				crew_alone = true
+				for category_name in categories.keys():
+					if category_name != "Crew Quarters" and category_name != "Dining" and category_name != "Bar":
+						crew_alone = false
+			if crew_alone:
 				room.room_type = "Crew Quarters"
 				# Modest floor (Matt, 2026-12-13): a bunk-only
 				# crew room is Modest Crew Quarters, never below.
