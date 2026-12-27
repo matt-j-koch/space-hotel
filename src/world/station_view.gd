@@ -465,12 +465,15 @@ const STAFF_DOOR_CLOSED_TEXTURE: Texture2D = preload("res://assets/structures/st
 const STAFF_DOOR_OPEN_TEXTURE: Texture2D = preload("res://assets/structures/staff_door_open.png")
 const VENT_CLOSED_TEXTURE: Texture2D = preload("res://assets/structures/vent_closed.png")
 ## The open vent is an animated strip, not a single frame (Matt,
-## 2026-12-08): vent_open.png is 128x32, four 32x32 frames of air
-## flowing, at the same 6fps as the other animated strips. The
-## closed vent is still a single static 32x32. There is no
-## rotation for vents: the 128x32 is animation, not directions.
+## 2026-12-08): vent_open.png is a horizontal strip of 32x32
+## frames of air flowing, at the same 6fps as the other animated
+## strips. The frame count is derived from the texture width
+## (_vent_open_frames), not hardcoded, so a longer strip (Matt's
+## 12-frame 384x32, 2026-12-27) animates in full with no code
+## change. The closed vent is still a single static 32x32. There
+## is no rotation for vents: the strip is animation, not
+## directions.
 const VENT_OPEN_TEXTURE: Texture2D = preload("res://assets/structures/vent_open.png")
-const VENT_OPEN_FRAMES := 4
 const VENT_OPEN_FPS := 6.0
 ## The wall-breach overlay (Matt, 2026-12-16): broken_wall.png
 ## is a 128x32 animated strip, four 32x32 frames, drawn over a
@@ -969,7 +972,7 @@ func _rebuild_anim_cells() -> void:
 				_anim_cells.append([anchor, frames, float(strip["fps"])])
 	for c in grid.non_space_cells():
 		if grid.get_tile(c) == StationGrid.Tile.VENT and grid.is_door_open(c):
-			_anim_cells.append([c, VENT_OPEN_FRAMES, VENT_OPEN_FPS])
+			_anim_cells.append([c, _vent_open_frames(), VENT_OPEN_FPS])
 		elif grid.get_tile(c) == StationGrid.Tile.WALL and grid.is_wall_broken(c):
 			_anim_cells.append([c, BROKEN_WALL_FRAMES, BROKEN_WALL_FPS])
 	for c_v in grid.blueprint_cells():
@@ -2254,7 +2257,7 @@ func _draw_vent_marker(r: Rect2, open: bool, cell: Vector2i) -> void:
 	# The vent's own sprites (vent_closed/open.png, from the sheet's
 	# Structure Sprites tab, res://assets/structures/): closed is the
 	# sealed grille (one static 32x32), open is air flowing through
-	# as a 4-frame animated strip, so the state reads at a glance
+	# as an animated strip, so the state reads at a glance
 	# like a door's open/closed slab. The old slat-line marker is
 	# gone. The open frame comes from the animation clock, so an
 	# open vent visibly flows.
@@ -2266,12 +2269,21 @@ func _draw_vent_marker(r: Rect2, open: bool, cell: Vector2i) -> void:
 	draw_texture_rect_region(VENT_OPEN_TEXTURE, r, src)
 
 
+## Frames in the open-vent strip, derived from the texture width
+## (VENT_FRAMES_FROM_TEXTURE): one 32px frame per TILE_SIZE of
+## width, at least one, so swapping in a longer or shorter strip
+## needs no code change.
+func _vent_open_frames() -> int:
+	return maxi(1, int(VENT_OPEN_TEXTURE.get_width()) / TILE_SIZE)
+
+
 ## The open vent's animation frame right now, from the same
 ## shared tick and per-cell starting-frame offset as the machine
-## strips (6fps, 4 frames, wrapping), so two open vents show
-## different frames but advance simultaneously.
+## strips (6fps, wrapping over however many frames the strip
+## carries), so two open vents show different frames but advance
+## simultaneously.
 func _vent_open_frame(cell: Vector2i) -> int:
-	return _anim_frame(cell, VENT_OPEN_FRAMES, VENT_OPEN_FPS)
+	return _anim_frame(cell, _vent_open_frames(), VENT_OPEN_FPS)
 
 
 ## Build the four draw layers and the two shader materials.
