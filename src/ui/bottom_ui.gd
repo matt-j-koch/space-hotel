@@ -26,11 +26,14 @@ extends CanvasLayer
 ##   (Matt, 2026-12-14): editing it shapes the next hire (or
 ##   adopted bot) only — existing staff keep their own values,
 ##   unlike the shift pattern's live inheritance.
-## - Building: the build-tool buttons grouped under category
-##   headers (Structure / Mechanics / Dining / Recreation /
-##   Rest / Extras, Matt, 2026-12-15), moved down from the top
-##   bar so there is exactly one building menu. The selected
-##   tool reads on the top bar only; no "Tool:" line here.
+## - Building: category tabs down the left, a search box on
+##   top, and an icon grid of tool cards — sprite, name and
+##   cost (Matt, 2026-12-27; the seven scrolling text columns
+##   of 2026-12-15 had outgrown the panel). Locked tools are
+##   greyed with their licence named on the card. Search
+##   filters across every category; picking a category tab
+##   clears it. The selected tool reads on the top bar only;
+##   no "Tool:" line here.
 ## - Stores: tracked resources (meals, drinks, medical, fuel,
 ##   EVA suits) plus the fuel Chart button, moved down from the
 ##   top bar (Matt, 2026-12-19). Built in code and inserted
@@ -49,7 +52,10 @@ var _headers_built := {}  # section name String -> bool, one per People section
 var _schedule_rows := {}  # staff key String -> Dictionary of Schedule-tab row controls
 var _schedule_default_row := {}  # the station-default row controls, built once
 var _schedule_header_built := false  # priority kind titles above the Schedule rows, built once
-var _menu_buttons := {}  # tool enum value int -> Button, built by _build_menu
+var _menu_cards := {}  # tool enum value int -> card Dictionary {button, sub}, built by _build_menu
+var _build_category := 0  # selected MENU_CATEGORIES index in the Building tab
+var _build_search: LineEdit = null  # Building-tab search box, built by _build_menu
+var _category_buttons: Array[Button] = []  # one toggle per category, built by _build_menu
 var _meal_default_button: Button = null  # "New hires eat: ..." template control in PeopleActions, built in _wire_actions
 var _applicant_row: HBoxContainer = null  # skilled-applicant prompt in the Events tab, built in _wire_actions
 var _applicant_label: Label = null
@@ -248,6 +254,18 @@ const MENU_CATEGORIES: Array = [
 ]
 
 
+
+## Building-tab layout knobs (Matt, 2026-12-27): tune these
+## against the 280px bottom panel. Category tabs stack down
+## the left; cards flow in the grid right of them under the
+## search box. Card height = icon + two name lines + cost
+## line + padding; two rows show without scrolling.
+const BUILD_CATEGORY_W := 128
+const BUILD_CARD_W := 108
+const BUILD_CARD_H := 104
+const BUILD_CARD_ICON := 40
+const BUILD_SEARCH_H := 30
+
 func bind(main: Node) -> void:
 	_main = main
 	_build_stores_tab()
@@ -271,6 +289,8 @@ func cycle_tab(dir: int) -> void:
 	if count == 0:
 		return
 	tabs.current_tab = (tabs.current_tab + dir + count) % count
+	if _build_search != null and _build_search.has_focus():
+		_build_search.release_focus()  # game keys belong to the game again
 
 
 func refresh() -> void:
@@ -353,10 +373,9 @@ func _refresh_people() -> void:
 
 func _refresh_building() -> void:
 	# No selected-tool line here: the top bar already shows it
-	# (Matt, 2026-12-15). Building-menu buttons pick up their
-	# cost once Main is bound, so the menu shows prices without
-	# duplicating the cost tables. Buttons live under category
-	# headers now, so they are reached through _menu_buttons by
+	# (Matt, 2026-12-15). Cards pick up their cost once Main is
+	# bound, so the menu shows prices without duplicating the
+	# cost tables. Cards are reached through _menu_cards by
 	# tool, not by child index.
 	for i in MENU_TOOLS.size():
 		var tool: int = MENU_TOOLS[i][0]
@@ -366,22 +385,27 @@ func _refresh_building() -> void:
 		var cost: int = _main.tool_cost_for(tool)
 		var label: String = MENU_TOOLS[i][1]
 		var key: String = MENU_TOOLS[i][2]
-		var button: Button = _menu_buttons.get(tool)
-		if button == null:
+		var card: Dictionary = _menu_cards.get(tool, {})
+		if card.is_empty():
 			continue
-		# A locked tool (its tier licence is not yet owned) is greyed
-		# out, and the tooltip says which licence unlocks it and
-		# what it costs — the licence price, not the build cost.
-		# The lock itself is enforced in the view's set_tool, so a
-		# locked button is display only; the check here just keeps
-		# the menu honest.
+		var button: Button = card["button"]
+		var sub: Label = card["sub"]
+		# A locked tool (its tier licence is not yet owned) is
+		# greyed out and its card names the licence instead of
+		# the build cost; the tooltip adds the licence price.
+		# The lock itself is enforced in the view's set_tool, so
+		# a locked card is display only; the check here just
+		# keeps the menu honest.
 		var locked: bool = _main.is_tool_locked(tool)
 		button.disabled = locked
+		button.modulate = Color(0.55, 0.55, 0.55, 0.8) if locked else Color.WHITE
 		if locked:
-			button.tooltip_text = "Locked — buy %s from a trader (%dcr)" % [_main.get_tier_label_for_tool(tool), _main.get_licence_price_for_tool(tool)]
+			var licence: String = _main.get_tier_label_for_tool(tool)
+			sub.text = licence
+			button.tooltip_text = "Locked — buy %s from a trader (%dcr)" % [licence, _main.get_licence_price_for_tool(tool)]
 		else:
+			sub.text = "%dcr" % cost if cost > 0 else ""
 			button.tooltip_text = _tool_button_tooltip(label, key)
-		button.text = _tool_button_text(label, key, cost)
 
 
 # --- Stores tab ------------------------------------------------------------
@@ -639,14 +663,14 @@ func _on_schedule_reset(key: String) -> void:
 		_main.reset_staff_schedule(key)
 
 
-# Building-menu button text: the hotkey hint shows only when the
-# tool has one — a button without a hotkey shows just the label
-# (Matt, 2026-12-09: no "[-]" on the menu), plus the cost once
-# _refresh_building fills it in. The "-" hint is still the stored
-# value in MENU_TOOLS; it is just not displayed.
-func _tool_button_text(label: String, key: String, cost: int) -> String:
-	var name: String = "%s [%s]" % [label, key] if key != "-" else label
-	return "%s %dcr" % [name, cost] if cost > 0 else name
+# Building-menu card name: the hotkey hint shows only when the
+# tool has one — a card without a hotkey shows just the label
+# (Matt, 2026-12-09: no "[-]" on the menu). The "-" hint is
+# still the stored value in MENU_TOOLS; it is just not
+# displayed. Cost (or the locking licence) is the card's
+# second line, filled by _refresh_building.
+func _tool_card_name(label: String, key: String) -> String:
+	return "%s [%s]" % [label, key] if key != "-" else label
 
 
 func _tool_button_tooltip(label: String, key: String) -> String:
@@ -654,54 +678,160 @@ func _tool_button_tooltip(label: String, key: String) -> String:
 
 
 func _build_menu() -> void:
-	# One column per category: a header label over a flow of
-	# that category's buttons, so the tab scans by purpose
-	# instead of one long wall of buttons (Matt, 2026-12-15).
-	# Column widths stretch in proportion to the category's
-	# total label length (a proxy for button width), so the
-	# six columns come out about the same height and fit
-	# the 280px bottom panel at 1600px wide; the scroll
-	# container covers narrower windows.
+	# Category tabs left, search + icon grid right (Matt,
+	# 2026-12-27), built in code inside the scene's BuildMenu
+	# HBox so bottom_ui.tscn and the 280px panel are untouched.
+	# Every card is built once; category/search only toggle
+	# visibility, so refresh and lock state never rebuild.
 	var menu: HBoxContainer = %BuildMenu
+	menu.add_theme_constant_override("separation", 10)
+	var tabs_box := VBoxContainer.new()
+	tabs_box.custom_minimum_size.x = BUILD_CATEGORY_W
+	tabs_box.add_theme_constant_override("separation", 4)
+	menu.add_child(tabs_box)
+	var group := ButtonGroup.new()
+	for ci in MENU_CATEGORIES.size():
+		var tab := Button.new()
+		tab.text = String(MENU_CATEGORIES[ci][0])
+		tab.toggle_mode = true
+		tab.button_group = group
+		tab.button_pressed = ci == _build_category
+		tab.focus_mode = Control.FOCUS_NONE
+		tab.custom_minimum_size.y = 29  # 7 tabs + separations fit the panel content height
+		tab.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tab.add_theme_font_size_override("font_size", 15)
+		tab.pressed.connect(_on_build_category.bind(ci))
+		tabs_box.add_child(tab)
+		_category_buttons.append(tab)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", 6)
+	menu.add_child(right)
+	_build_search = LineEdit.new()
+	_build_search.placeholder_text = "Search building…"
+	_build_search.custom_minimum_size.y = BUILD_SEARCH_H
+	_build_search.clear_button_enabled = true
+	# The search box is the one control here that takes focus:
+	# while typing, key events land in the LineEdit instead of
+	# _unhandled_input, so game hotkeys never fire mid-search.
+	# Escape clears and releases focus (see gui_input below).
+	_build_search.text_changed.connect(_on_build_search_changed)
+	_build_search.gui_input.connect(_on_build_search_gui_input)
+	right.add_child(_build_search)
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	right.add_child(scroll)
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(flow)
 	var entries := {}
 	for entry in MENU_TOOLS:
 		entries[int(entry[0])] = entry
+	# Cards in category order, so the grid reads in the same
+	# order the old columns did within each category.
 	for category in MENU_CATEGORIES:
-		var section := VBoxContainer.new()
-		section.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var tools: Array = category[1]
-		var label_chars := 0
-		for tool_value in tools:
-			var entry: Array = entries[int(tool_value)]
-			label_chars += String(entry[1]).length() + 8
-		section.size_flags_stretch_ratio = float(label_chars)
-		section.add_theme_constant_override("separation", 4)
-		var header := Label.new()
-		header.text = String(category[0])
-		header.add_theme_font_size_override("font_size", 15)
-		header.add_theme_color_override("font_color", Color(0.75, 0.85, 1.0))
-		section.add_child(header)
-		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 4)
-		flow.add_theme_constant_override("v_separation", 4)
-		section.add_child(flow)
-		menu.add_child(section)
 		for tool_value in tools:
 			var tool: int = tool_value
-			var entry: Array = entries[tool]
-			var b := Button.new()
-			# Focus none, like every button in this UI: a focused
-			# button swallows Space and Tab, and those belong to
-			# the game.
-			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", 14)
-			b.text = _tool_button_text(String(entry[1]), String(entry[2]), 0)
-			b.tooltip_text = _tool_button_tooltip(String(entry[1]), String(entry[2]))
-			# bind() captures the tool per button; a lambda here
-			# would capture the loop variable instead.
-			b.pressed.connect(_on_tool_button.bind(tool))
-			flow.add_child(b)
-			_menu_buttons[tool] = b
+			flow.add_child(_make_tool_card(tool, entries[tool]))
+	_apply_build_filter()
+
+
+## One tool card: sprite over name over cost/licence, the
+## whole card a button. Children ignore the mouse so the
+## button takes every click and the tooltip.
+func _make_tool_card(tool: int, entry: Array) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(BUILD_CARD_W, BUILD_CARD_H)
+	# Focus none, like every button in this UI: a focused
+	# button swallows Space and Tab, and those belong to
+	# the game.
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = _tool_button_tooltip(String(entry[1]), String(entry[2]))
+	# bind() captures the tool per button; a lambda here
+	# would capture the loop variable instead.
+	b.pressed.connect(_on_tool_button.bind(tool))
+	var box := VBoxContainer.new()
+	box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	box.offset_left = 4
+	box.offset_top = 4
+	box.offset_right = -4
+	box.offset_bottom = -4
+	box.add_theme_constant_override("separation", 2)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(box)
+	var icon := TextureRect.new()
+	icon.custom_minimum_size = Vector2(BUILD_CARD_ICON, BUILD_CARD_ICON)
+	icon.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST  # pixel art stays crisp
+	icon.texture = StationView.tool_menu_icon(tool)
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(icon)
+	var name_label := Label.new()
+	name_label.text = _tool_card_name(String(entry[1]), String(entry[2]))
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	name_label.clip_text = true
+	name_label.custom_minimum_size.y = 34  # two 13px lines, cards stay one height
+	name_label.add_theme_font_size_override("font_size", 13)
+	name_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(name_label)
+	var sub := Label.new()
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_size_override("font_size", 13)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.85, 0.6))
+	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	box.add_child(sub)
+	_menu_cards[tool] = {"button": b, "sub": sub}
+	return b
+
+
+func _on_build_category(ci: int) -> void:
+	_build_category = ci
+	if _build_search != null and not _build_search.text.is_empty():
+		_build_search.text = ""  # picking a category ends the search
+	_apply_build_filter()
+
+
+func _on_build_search_changed(_text: String) -> void:
+	_apply_build_filter()
+
+
+func _on_build_search_gui_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_build_search.text = ""
+		_build_search.release_focus()
+		_build_search.accept_event()
+		_apply_build_filter()
+
+
+## Visibility only: a non-empty search shows name matches
+## across every category; otherwise the selected category's
+## cards show. Cards are never rebuilt, so lock/cost refresh
+## and scroll state survive filtering.
+func _apply_build_filter() -> void:
+	var query := ""
+	if _build_search != null:
+		query = _build_search.text.strip_edges().to_lower()
+	var in_category := {}
+	var tools: Array = MENU_CATEGORIES[_build_category][1]
+	for tool_value in tools:
+		in_category[int(tool_value)] = true
+	for entry in MENU_TOOLS:
+		var tool: int = entry[0]
+		var card: Dictionary = _menu_cards.get(tool, {})
+		if card.is_empty():
+			continue
+		var button: Button = card["button"]
+		if query.is_empty():
+			button.visible = in_category.has(tool)
+		else:
+			button.visible = String(entry[1]).to_lower().contains(query)
 
 
 func _on_tool_button(tool: int) -> void:

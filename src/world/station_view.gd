@@ -498,6 +498,75 @@ const VENT_OPEN_FPS := 6.0
 const BROKEN_WALL_TEXTURE: Texture2D = preload("res://assets/structures/broken_wall.png")
 const BROKEN_WALL_FRAMES := 4
 const BROKEN_WALL_FPS := 6.0
+
+## BUILD_MENU_ICON (Matt, 2026-12-27): the sprite shown on a
+## tool's building-menu card, cropped from the same art the
+## station draws — no separate icon set to keep in sync.
+## Machines resolve through the same tables _draw_machine_art
+## uses, in the same priority: strip first cell, per-facing
+## wide sprite, on-state, tiling interior cell, single sprite.
+## Tile tools use their structure sprite; a wall uses the
+## horizontal-run cell (mask E|W) of its 47-state sheet.
+## Returns null only for NONE / unknown tools, and the card
+## then shows text alone.
+static func tool_menu_icon(tool: int) -> Texture2D:
+	match tool:
+		Tool.FLOOR:
+			return GROUND_TILE_TEXTURE
+		Tool.WALL:
+			return _atlas_cell(WALL_TEXTURE, WALL47_MASKS.find(12))
+		Tool.POLISHED_WALL:
+			return _atlas_cell(PLATED_WALL_TEXTURE, WALL47_MASKS.find(12))
+		Tool.DOOR:
+			return DOOR_CLOSED_TEXTURE
+		Tool.STAFF_DOOR:
+			return STAFF_DOOR_CLOSED_TEXTURE
+		Tool.WINDOW:
+			return WINDOW_TEXTURE
+		Tool.VENT:
+			return VENT_CLOSED_TEXTURE
+	if TOOL_FLOOR_VARIANT.has(tool):
+		var variant: int = TOOL_FLOOR_VARIANT[tool]
+		return FLOOR_VARIANT_TEXTURES.get(variant)
+	if not TOOL_FIXTURE.has(tool):
+		return null
+	var machine: int = TOOL_FIXTURE[tool]
+	if MACHINE_STRIP_TEXTURES.has(machine):
+		var strip: Dictionary = MACHINE_STRIP_TEXTURES[machine]
+		var tex: Texture2D = strip.get("texture")
+		if tex == null:
+			var variants: Dictionary = strip.get("textures", {})
+			tex = variants.get("on")
+		if tex == null:
+			return null
+		var cell_w := float(tex.get_width()) / float(maxi(1, int(strip.get("frames", 1))))
+		var cell_h := float(tex.get_height()) / float(maxi(1, int(strip.get("directions", 1))))
+		return _atlas_region(tex, Rect2(0, 0, cell_w, cell_h))
+	if MACHINE_FACING_TEXTURES.has(machine):
+		var facings: Array = MACHINE_FACING_TEXTURES[machine]
+		return facings[1]  # the wide (E) sprite reads best on a card
+	if MACHINE_STATE_TEXTURES.has(machine):
+		var states: Dictionary = MACHINE_STATE_TEXTURES[machine]
+		return states.get("on")
+	if MACHINE_TILING_TEXTURES.has(machine):
+		# Interior cell (col 0, row 4) of the 128x160 sheet:
+		# the joined middle of a run, no edge trim.
+		return _atlas_region(MACHINE_TILING_TEXTURES[machine], Rect2(0, TILE_SIZE * 4, TILE_SIZE, TILE_SIZE))
+	return MACHINE_TEXTURES.get(machine)
+
+
+static func _atlas_region(tex: Texture2D, region: Rect2) -> Texture2D:
+	var atlas := AtlasTexture.new()
+	atlas.atlas = tex
+	atlas.region = region
+	return atlas
+
+
+## One 32px cell of a 256x192 wall47 sheet by mask index.
+static func _atlas_cell(tex: Texture2D, index: int) -> Texture2D:
+	if index < 0:
+		return tex
+	return _atlas_region(tex, Rect2((index % 8) * TILE_SIZE, (index / 8) * TILE_SIZE, TILE_SIZE, TILE_SIZE))
 ## A polished wall's base colour: the flat colour drawn beneath
 ## the plated texture, so any transparent part of the art still
 ## shows a brighter wall — the same pattern as the floor, where
