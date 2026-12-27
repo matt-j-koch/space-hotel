@@ -403,6 +403,17 @@ const MACHINE_STRIP_TEXTURES := {
 }
 
 
+## WALL_LIGHT_FACE_OFFSETS (Matt tuning, 2026-12-27): per-facing
+## sprite offset in px, indexed N/E/S/W, shifting the fixture
+## from its floor cell into the slanted wall's face band. The
+## light source cell and occlusion are unchanged; machines draw
+## above walls, so the offset sprite sits on the face. North
+## wall: up into the big south face. East/west: sideways into
+## the narrow side face. South wall: down onto the top edge
+## (its face points away). Tune these four numbers to the art.
+const WALL_LIGHT_FACE_OFFSETS := [Vector2(0, -20), Vector2(12, 0), Vector2(0, 12), Vector2(-12, 0)]
+
+
 const TILE_COLORS := {
 	StationGrid.Tile.FLOOR: Color("3b4252"),
 	StationGrid.Tile.WALL: Color("d8dee9"),
@@ -1193,7 +1204,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			# cycles for any machine tool — a 1x1 machine with
 			# per-facing art (a chair) shows its direction in
 			# the preview — and resets when the tool changes.
-			_tool_facing = (_tool_facing + 1) % 4
+			if tool == Tool.WALL_LIGHT and grid != null:
+				# Rotate cycles only walls the hovered cell can
+				# mount on; with none, plain cycle (placement
+				# stays invalid until a wall is adjacent).
+				var valid := grid.wall_light_valid_facings(_hover)
+				if valid.is_empty():
+					_tool_facing = (_tool_facing + 1) % 4
+				else:
+					var current := grid.wall_light_facing(_hover, _tool_facing)
+					_tool_facing = valid[(valid.find(current) + 1) % valid.size()]
+			else:
+				_tool_facing = (_tool_facing + 1) % 4
 			if TOOL_FIXTURE.has(tool):
 				var what := String(Tool.keys()[tool]).capitalize()
 				var facing_names := ["north", "east", "south", "west"]
@@ -2194,7 +2216,10 @@ func _draw_placement_preview(canvas: CanvasItem) -> void:
 				var r := Rect2(Vector2(cell) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
 				_draw_tiling_ghost_texture(canvas, sheet, cell, machine, cells, r, Color(1, 1, 1, 0.35))
 		elif _machine_has_art(machine):
-			_draw_machine_art(canvas, machine, _tool_facing, _rect_spanning(_tool_footprint(_hover)), Color(1, 1, 1, 0.35), true, _hover)
+			var preview_facing: int = _tool_facing
+			if machine == StationGrid.Machine.WALL_LIGHT:
+				preview_facing = grid.wall_light_facing(_hover, _tool_facing)
+			_draw_machine_art(canvas, machine, preview_facing, _rect_spanning(_tool_footprint(_hover)), Color(1, 1, 1, 0.35), true, _hover)
 
 
 ## Draw one door cell. A closed door shows its closed sprite; an
@@ -3249,6 +3274,10 @@ func _machine_has_art(machine: int) -> bool:
 ## phase, so a ghost already animates at the phase the built
 ## machine will keep.
 func _draw_machine_art(canvas: CanvasItem, machine: int, facing: int, rect: Rect2, modulate: Color, is_on: bool, cell: Vector2i) -> void:
+	if machine == StationGrid.Machine.WALL_LIGHT and facing >= 0 and facing < 4:
+		# Seat the fixture on the wall face (placed, ghost and
+		# preview all pass through here, so they agree).
+		rect.position += WALL_LIGHT_FACE_OFFSETS[facing]
 	if MACHINE_STRIP_TEXTURES.has(machine):
 		var strip: Dictionary = MACHINE_STRIP_TEXTURES[machine]
 		var strip_texture: Texture2D = _strip_texture(strip, is_on)

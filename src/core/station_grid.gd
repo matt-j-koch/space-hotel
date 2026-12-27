@@ -954,25 +954,28 @@ func emission_tiles(c: Vector2i) -> Dictionary:
 ## wall — the tool facing when that side has a wall, else the
 ## first adjacent wall in N/E/S/W order — so the sprite always
 ## shows it mounted on a real wall.
-func wall_light_has_wall(cell: Vector2i) -> bool:
-	for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-		if get_tile(cell + dir) == Tile.WALL:
-			return true
-	return false
-
-func wall_light_facing(cell: Vector2i, tool_facing: int) -> int:
-	# Directions in facing order (N=0, E=1, S=2, W=3), so index i
-	# is the neighbour in the direction of facing i.
+func wall_light_valid_facings(cell: Vector2i) -> Array[int]:
+	# WALL_LIGHT_AUTO_FACING: facings whose neighbour is a wall,
+	# in N/E/S/W order. Placement auto-detects from this list and
+	# rotate cycles within it, so a light never faces thin air.
 	var dirs := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
-	var facings := [Facing.NORTH, Facing.EAST, Facing.SOUTH, Facing.WEST]
-	# The tool facing first: the player may have rotated it (X)
-	# onto the wall they want. The facing index lines up with the
-	# direction list (N=0, E=1, S=2, W=3) by construction.
-	if tool_facing >= 0 and tool_facing < 4 and get_tile(cell + dirs[tool_facing]) == Tile.WALL:
-		return tool_facing
+	var out: Array[int] = []
 	for i in range(4):
 		if get_tile(cell + dirs[i]) == Tile.WALL:
-			return facings[i]
+			out.append(i)
+	return out
+
+func wall_light_has_wall(cell: Vector2i) -> bool:
+	return not wall_light_valid_facings(cell).is_empty()
+
+func wall_light_facing(cell: Vector2i, tool_facing: int) -> int:
+	var valid := wall_light_valid_facings(cell)
+	# The tool facing first: the player may have rotated it (X)
+	# onto the wall they want; else first valid wall N/E/S/W.
+	if valid.has(tool_facing):
+		return tool_facing
+	if not valid.is_empty():
+		return valid[0]
 	return tool_facing
 
 
