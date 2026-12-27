@@ -2025,15 +2025,10 @@ func _draw() -> void:
 ## goes. The footprint follows the item's facing (_tool_facing,
 ## cycled with [X]).
 func _tool_footprint(anchor: Vector2i) -> Array[Vector2i]:
-	if tool == Tool.WALL or tool == Tool.POLISHED_WALL:
-		# A wall preview: the sheet state this cell will take,
-		# faded under the validity tint, connecting to the placed
-		# run around it.
-		var sheet: Texture2D = PLATED_WALL_TEXTURE if tool == Tool.POLISHED_WALL else WALL_TEXTURE
-		var wr := Rect2(Vector2(_hover) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
-		var extra: Array[Vector2i] = [_hover]
-		_draw_wall_texture(sheet, _hover, wr, Color(1, 1, 1, 0.35), extra, canvas)
-	elif TOOL_FIXTURE.has(tool):
+	# Walls are one tile; their faded sheet-state preview is
+	# drawn in _draw_placement_preview, not here — this is a
+	# pure query (also called from _tool_can_place).
+	if TOOL_FIXTURE.has(tool):
 		var machine: int = TOOL_FIXTURE[tool]
 		return _tool_footprint_for_machine(anchor, machine)
 	return [anchor]
