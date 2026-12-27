@@ -431,14 +431,20 @@ const FLOOR_VARIANT_TEXTURES := {
 	StationGrid.FloorVariant.LAMINATED: preload("res://assets/structures/laminated_floor.png"),
 	StationGrid.FloorVariant.REINFORCED: preload("res://assets/structures/reinforced_floor.png"),
 }
-## Connected wall textures: 16+interior sheets (128x160) in
-## res://assets/structures/, one per wall finish — wall.png for a
-## plain wall, plated_wall.png for a polished one. Each sheet holds
-## the 16 four-neighbour masks in mask order, 4 per row (mask m at
-## column m%4, row m/4), plus the fully-surrounded interior tile
-## as the 17th cell at column 0, row 4. The layout is the
-## bitmask-cutter output: N=1, E=2, S=4, W=8. Pixel art: set
+## Connected wall textures: full-tile 47-state sheets (256x192,
+## 8 cols x 6 rows of 32px) in res://assets/structures/, one per
+## wall finish — wall.png for a plain wall, plated_wall.png for a
+## polished one. Index = position in WALL47_MASKS (canonical
+## 47-tile autotile list, goon bit order N=1 S=2 E=4 W=8
+## NE=16 SE=32 SW=64 NW=128; a diagonal counts only when both
+## adjacent cardinals connect). Slanted pseudo-3/4 art is not
+## quadrant-separable, so walls draw one full tile per cell
+## (Matt, 2026-12-27); tiling machines/floors keep quadrant
+## compositing. Current wall art is Goonstation reference art
+## (CC BY-NC-SA) — placeholder only, not shippable commercially;
+## see assets/structures/WALL_ART_NOTES.md. Pixel art: set
 ## Filter to Nearest in the Import tab.
+const WALL47_MASKS: Array[int] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 21, 23, 29, 31, 38, 39, 46, 47, 55, 63, 74, 75, 78, 79, 95, 110, 111, 127, 137, 139, 141, 143, 157, 159, 175, 191, 203, 207, 223, 239, 255]
 const WALL_TEXTURE: Texture2D = preload("res://assets/structures/wall.png")
 const PLATED_WALL_TEXTURE: Texture2D = preload("res://assets/structures/plated_wall.png")
 ## The window's own sprite (window.png, 32x32, from the sheet's
@@ -1654,51 +1660,42 @@ func _is_wall_like(t: int) -> bool:
 	return t == StationGrid.Tile.WALL or t == StationGrid.Tile.VENT
 
 
-## Connected-texture mask for a wall cell: one bit per cardinal
-## neighbour that is also wall-like (N=1, E=2, S=4, W=8, clockwise
-## from north — the cutter's bit order). A wall connects to any
-## WALL tile regardless of finish, so a plain wall and a polished
-## wall join with no seam between them: the finish is a surface
-## treatment, the outline is the wall's extent. Out of bounds reads
-## SPACE, so a wall at the grid edge never connects outward.
-## The mask is computed from the live grid at draw time, so it is
-## always correct and there is nothing to keep in sync: placing
+## Full-tile 47-state mask for a wall cell, in goon bit order
+## (N=1 S=2 E=4 W=8 NE=16 SE=32 SW=64 NW=128): one bit per
+## wall-like neighbour (WALL or VENT, any finish — a plain wall
+## and a polished wall join with no seam). Diagonals are
+## canonicalised away unless both adjacent cardinals connect,
+## which is what reduces 256 neighbour combinations to the 47
+## states in WALL47_MASKS. `extra` names cells that count as
+## wall-like without being placed yet (wall blueprints, the
+## placement preview cell), so ghosts connect to each other and
+## to placed walls exactly as the finished run will. Out of
+## bounds reads SPACE, so a wall at the grid edge never connects
+## outward. Computed from the live grid at draw time, so placing
 ## or erasing a wall changes its neighbours' masks for free on
 ## the next redraw.
-func _wall_mask(c: Vector2i) -> int:
+func _wall47_mask(c: Vector2i, extra: Array = []) -> int:
+	var dirs := [Vector2i(0, -1), Vector2i(0, 1), Vector2i(1, 0), Vector2i(-1, 0), Vector2i(1, -1), Vector2i(1, 1), Vector2i(-1, 1), Vector2i(-1, -1)]
+	var bits := [1, 2, 4, 8, 16, 32, 64, 128]
 	var mask := 0
-	if _is_wall_like(grid.get_tile(c + Vector2i(0, -1))):
-		mask |= 1
-	if _is_wall_like(grid.get_tile(c + Vector2i(1, 0))):
-		mask |= 2
-	if _is_wall_like(grid.get_tile(c + Vector2i(0, 1))):
-		mask |= 4
-	if _is_wall_like(grid.get_tile(c + Vector2i(-1, 0))):
-		mask |= 8
+	for i in 8:
+		var n: Vector2i = c + dirs[i]
+		if _is_wall_like(grid.get_tile(n)) or extra.has(n):
+			mask |= bits[i]
+	# Canonicalise: drop a diagonal bit unless both cardinals
+	# beside it connect (NE needs N+E, SE needs S+E, and so on).
+	if (mask & 16) != 0 and (mask & 5) != 5:
+		mask &= ~16
+	if (mask & 32) != 0 and (mask & 6) != 6:
+		mask &= ~32
+	if (mask & 64) != 0 and (mask & 10) != 10:
+		mask &= ~64
+	if (mask & 128) != 0 and (mask & 9) != 9:
+		mask &= ~128
 	return mask
 
 
-## Diagonal wall-like neighbours of a wall cell, one bit per
-## corner (NW=1, NE=2, SW=4, SE=8). The diagonals decide the
-## internal corners: a corner whose two cardinal neighbours
-## connect but whose diagonal does not is a concave (internal)
-## corner and needs the Cross quadrant, not the filled interior
-## one (Matt, 2026-12-16 -- the 16-mask sheet alone cannot say
-## that, which is why T junctions lost their inner corners).
-func _wall_diagonal_mask(c: Vector2i) -> int:
-	var mask := 0
-	if _is_wall_like(grid.get_tile(c + Vector2i(-1, -1))):
-		mask |= 1
-	if _is_wall_like(grid.get_tile(c + Vector2i(1, -1))):
-		mask |= 2
-	if _is_wall_like(grid.get_tile(c + Vector2i(-1, 1))):
-		mask |= 4
-	if _is_wall_like(grid.get_tile(c + Vector2i(1, 1))):
-		mask |= 8
-	return mask
-
-
-## Draw one connected-texture tile (wall, tiling machine, tiling
+## Draw one connected-texture tile (tiling machine, tiling
 ## floor) by compositing its four quadrants from the sheet, the
 ## same stitch the bitmask cutter used to build the sheet -- plus
 ## the diagonal the sheet cannot encode. Per corner: neither
@@ -1740,13 +1737,19 @@ func _draw_connected_texture(canvas: CanvasItem, sheet: Texture2D, r: Rect2, mod
 		canvas.draw_texture_rect_region(sheet, dst, src, modulate)
 
 
-## Draw one wall cell's connected texture, composited by
-## quadrant so internal (concave) corners get their border (see
-## _draw_connected_texture). Drawn over the flat wall colour, so
-## any transparent part of the art still shows the colour
-## beneath, the same pattern as the floor textures.
-func _draw_wall_texture(sheet: Texture2D, c: Vector2i, r: Rect2) -> void:
-	_draw_connected_texture(self, sheet, r, Color.WHITE, _wall_mask(c), _wall_diagonal_mask(c))
+## Draw one wall cell's full-tile 47-state texture: the mask
+## picks one whole 32x32 cell from the sheet (index in
+## WALL47_MASKS, 8 per row). One draw per wall tile instead of
+## the four quadrant draws slanted art cannot survive. Drawn
+## over the flat wall colour, so any transparent part of the
+## art still shows the colour beneath. `modulate`/`extra` serve
+## the blueprint ghost and placement preview, which must pick
+## the same state the placed wall will.
+func _draw_wall_texture(sheet: Texture2D, c: Vector2i, r: Rect2, modulate: Color = Color.WHITE, extra: Array = [], canvas: CanvasItem = null) -> void:
+	var index := WALL47_MASKS.find(_wall47_mask(c, extra))
+	var cell := Vector2i(index % 8, index / 8)
+	var src := Rect2(Vector2(cell * TILE_SIZE), Vector2(TILE_SIZE, TILE_SIZE))
+	(canvas if canvas != null else self).draw_texture_rect_region(sheet, r, src, modulate)
 
 
 ## Connected-texture mask for one tile of a tiling machine: one
@@ -2022,7 +2025,15 @@ func _draw() -> void:
 ## goes. The footprint follows the item's facing (_tool_facing,
 ## cycled with [X]).
 func _tool_footprint(anchor: Vector2i) -> Array[Vector2i]:
-	if TOOL_FIXTURE.has(tool):
+	if tool == Tool.WALL or tool == Tool.POLISHED_WALL:
+		# A wall preview: the sheet state this cell will take,
+		# faded under the validity tint, connecting to the placed
+		# run around it.
+		var sheet: Texture2D = PLATED_WALL_TEXTURE if tool == Tool.POLISHED_WALL else WALL_TEXTURE
+		var wr := Rect2(Vector2(_hover) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+		var extra: Array[Vector2i] = [_hover]
+		_draw_wall_texture(sheet, _hover, wr, Color(1, 1, 1, 0.35), extra, canvas)
+	elif TOOL_FIXTURE.has(tool):
 		var machine: int = TOOL_FIXTURE[tool]
 		return _tool_footprint_for_machine(anchor, machine)
 	return [anchor]
@@ -2164,7 +2175,15 @@ func _draw_placement_preview(canvas: CanvasItem) -> void:
 	# sprite is faded like a blueprint ghost, so the green/red
 	# validity tint still reads through it. Machines with no art
 	# keep the coloured rect only.
-	if TOOL_FIXTURE.has(tool):
+	if tool == Tool.WALL or tool == Tool.POLISHED_WALL:
+		# A wall preview: the sheet state this cell will take,
+		# faded under the validity tint, connecting to the placed
+		# run around it.
+		var sheet: Texture2D = PLATED_WALL_TEXTURE if tool == Tool.POLISHED_WALL else WALL_TEXTURE
+		var wr := Rect2(Vector2(_hover) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+		var extra: Array[Vector2i] = [_hover]
+		_draw_wall_texture(sheet, _hover, wr, Color(1, 1, 1, 0.35), extra, canvas)
+	elif TOOL_FIXTURE.has(tool):
 		var machine: int = TOOL_FIXTURE[tool]
 		if MACHINE_TILING_TEXTURES.has(machine):
 			# A tiling preview: each footprint tile's mask region
@@ -3273,6 +3292,14 @@ func _draw_machine_texture(canvas: CanvasItem, texture: Texture2D, rect: Rect2, 
 ## label on the anchor tile only.
 func _draw_blueprints(canvas: CanvasItem) -> void:
 	var font := ThemeDB.fallback_font
+	# Wall blueprint cells count as wall-like for each other's
+	# 47-state mask, so a queued wall run ghosts as the connected
+	# run it will become, not as isolated pillars.
+	var wall_bp_cells: Array[Vector2i] = []
+	for bc in grid.blueprint_cells():
+		var bbp: Dictionary = grid.blueprint_at(bc)
+		if int(bbp["machine"]) == StationGrid.Machine.NONE and int(bbp["tile"]) == StationGrid.Tile.WALL:
+			wall_bp_cells.append(bc)
 	for c in grid.blueprint_cells():
 		var bp: Dictionary = grid.blueprint_at(c)
 		var machine := int(bp["machine"])
@@ -3324,10 +3351,17 @@ func _draw_blueprints(canvas: CanvasItem) -> void:
 					canvas.draw_rect(r, vc)
 				canvas.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
 			elif wall_variant != StationGrid.WallVariant.NONE:
-				# A polished-wall ghost: the brighter wall tint, faded.
-				var wc := POLISHED_WALL_COLOR
-				wc.a = 0.35
-				canvas.draw_rect(r, wc)
+				# A polished-wall ghost: the plated sheet's state for
+				# this cell, faded over the wall already there.
+				var wr := Rect2(Vector2(c) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+				_draw_wall_texture(PLATED_WALL_TEXTURE, c, wr, Color(1, 1, 1, 0.35), wall_bp_cells, canvas)
+				canvas.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
+			elif int(bp["tile"]) == StationGrid.Tile.WALL:
+				# A wall ghost: the plain sheet's state for this
+				# cell, faded, connecting to placed walls and to
+				# neighbouring wall blueprints.
+				var wr2 := Rect2(Vector2(c) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+				_draw_wall_texture(WALL_TEXTURE, c, wr2, Color(1, 1, 1, 0.35), wall_bp_cells, canvas)
 				canvas.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
 			else:
 				var color: Color = TILE_COLORS[int(bp["tile"])]
