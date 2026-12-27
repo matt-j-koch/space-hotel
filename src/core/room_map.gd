@@ -1353,28 +1353,6 @@ func _on_mess_changed() -> void:
 ## plant_count are still computed here: the window count feeds
 ## the passive recreation boost in guest.gd, staff.gd and
 ## trader.gd, and both counts feed the tier checks.
-## True when every Dining/Bar machine in the room is a 1x1
-## table/bar fully occupied by a coffee machine (Matt,
-## 2026-12-27: top Crew Quarters tiers require coffee, and
-## coffee only mounts on a table/bar surface). Such a surface
-## is a coffee stand — its seats are displaced, it serves no
-## meals or drinks — so it does not mix a Dining/Bar function
-## into Crew Quarters. A bare table/bar, or a large/elegant
-## table with dining seats left, still mixes.
-func _only_coffee_stands(room: Room) -> bool:
-	for c in room.cells:
-		var m := _grid.get_machine(c)
-		if m != StationGrid.Machine.DINING and m != StationGrid.Machine.BAR and m != StationGrid.Machine.LARGE_TABLE and m != StationGrid.Machine.ELEGANT_TABLE:
-			continue
-		if _grid.machine_anchor(c) != c:
-			continue
-		if m == StationGrid.Machine.LARGE_TABLE or m == StationGrid.Machine.ELEGANT_TABLE:
-			return false
-		if not _grid.has_coffee(c):
-			return false
-	return true
-
-
 func _compute_types() -> void:
 	for room in rooms:
 		room.room_type = ""
@@ -1447,19 +1425,14 @@ func _compute_types() -> void:
 		elif categories.has("Crew Quarters"):
 			# Crew Quarters keeps its earlier precedence: alone
 			# it tiers as Crew Quarters, mixed with any other
-			# category it is multi-purpose — except a coffee
-			# stand (1x1 table/bar fully occupied by coffee,
-			# required by the top two tiers, Matt 2026-12-27),
-			# which serves no meals or drinks. Its served needs
-			# are the staff needs, so bunk and rec console
-			# dedication (agent.gd) keeps working.
-			var crew_alone: bool = categories.size() == 1
-			if not crew_alone and _only_coffee_stands(room):
-				crew_alone = true
-				for category_name in categories.keys():
-					if category_name != "Crew Quarters" and category_name != "Dining" and category_name != "Bar":
-						crew_alone = false
-			if crew_alone:
+			# category it is multi-purpose. A coffee stand
+			# (1x1 table/bar fully occupied by coffee, required
+			# by the top two tiers) never reaches categories:
+			# _machine_counts counts it only as COFFEE (Matt,
+			# 2026-12-27). Its served needs are the staff
+			# needs, so bunk and rec console dedication
+			# (agent.gd) keeps working.
+			if categories.size() == 1:
 				room.room_type = "Crew Quarters"
 				# Modest floor (Matt, 2026-12-13): a bunk-only
 				# crew room is Modest Crew Quarters, never below.
@@ -1709,6 +1682,19 @@ func _machine_counts(room: Room) -> Dictionary:
 		if m == StationGrid.Machine.NONE:
 			continue
 		if _grid.machine_anchor(c) != c:
+			continue
+		# COFFEE_STAND_COUNTS_ONLY_COFFEE (Matt, 2026-12-27):
+		# a 1x1 table/bar fully occupied by a coffee machine
+		# is a coffee stand — seats displaced, serves no
+		# meals or drinks — so it counts only as COFFEE
+		# (below), never as DINING/BAR. Categories, filled
+		# needs, service bars (and their light schedule) and
+		# tier slots all derive from these counts, so the
+		# stand mixes no function, opens no Food/Fun bar,
+		# and fills no Dining/Bar slot anywhere. Coffee on
+		# a large/elegant table keeps counting as Dining:
+		# seats remain.
+		if (m == StationGrid.Machine.DINING or m == StationGrid.Machine.BAR) and _grid.has_coffee(c):
 			continue
 		counts[m] = int(counts.get(m, 0)) + 1
 	# Coffee machines overlay a table/bar tile, so they are not in
