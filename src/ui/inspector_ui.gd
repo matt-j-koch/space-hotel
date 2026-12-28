@@ -252,20 +252,24 @@ func _build_inspector() -> void:
 	skills_grid.add_theme_constant_override("v_separation", 4)
 	body.add_child(skills_grid)
 	_insp["skills_grid"] = skills_grid
-	for skill_name in ["Soc", "Bld", "Rep", "Cook", "Cln", "Cmb"]:
+	# Full skill names spelled out (Matt, 2026-12-28); keys stay
+	# the short record names. Label 64 + bar 48 + value fits two
+	# cells across the 344px panel.
+	for skill_pair in [["Soc", "Social"], ["Bld", "Building"], ["Rep", "Repair"], ["Cook", "Cooking"], ["Cln", "Cleaning"], ["Cmb", "Combat"]]:
+		var skill_name: String = skill_pair[0]
 		var cell := HBoxContainer.new()
 		cell.add_theme_constant_override("separation", 6)
 		skills_grid.add_child(cell)
 		var tag := Label.new()
-		tag.text = skill_name
-		tag.custom_minimum_size = Vector2(36, 0)
+		tag.text = skill_pair[1]
+		tag.custom_minimum_size = Vector2(64, 0)
 		tag.add_theme_font_size_override("font_size", 14)
 		cell.add_child(tag)
 		var bar := ProgressBar.new()
 		bar.min_value = 0.0
 		bar.max_value = 100.0  # value is level x 20, colour scale shared with need bars
 		bar.show_percentage = false
-		bar.custom_minimum_size = Vector2(72, 12)
+		bar.custom_minimum_size = Vector2(48, 12)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		NeedBarColors.set_need_value(bar, 0.0)
 		cell.add_child(bar)
