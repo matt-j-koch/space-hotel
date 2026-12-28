@@ -47,7 +47,7 @@ signal blueprints_changed(cells: Array)
 enum Tile { SPACE, FLOOR, WALL, DOOR, STAFF_DOOR, WINDOW, VENT }  # SPACE = 0 so a fresh grid is empty; STAFF_DOOR appended last so existing values do not shift; WINDOW appended after it for the same reason. A WINDOW is a wall with glass in it: solid and airtight like a wall, but it lets a room see the stars. A VENT is a wall with a grille in it: solid like a wall (nobody walks through it), but air flows through it like an open door.
 ## Things placed on floor tiles. ("Machine" is a loose name: it covers every
 ## fixture, including furniture like beds. Only LIFE_SUPPORT has a power state.)
-enum Machine { NONE, LIFE_SUPPORT, BED, BASIC_TABLE, KITCHEN, VENDING, GENERATOR, MEDICAL_BED, MEDICAL_VENDING, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, CAT_BED, MOUSETRAP, CAT_TOY }  # The generic ENTERTAINMENT box was retired by the entertainment rework (2026-11-22) and its enum slot removed, so KITCHEN and the machines after it shifted down by one; no code uses raw int Machine values. The four new entertainment machines are appended last so their values do not shift. A holovision set is a 2x1 screen, a sabacc table is 2x2, a holo-chess set is a single tile, and a telescope must sit near a window. The chair (2026-11-23) is appended after them: it is not a facility, it marks where an adjacent use happens. The reactor (2026-11-24) is appended after it: a 2x2 power block producing 40, five times a generator's 8. The potted plant (2026-11-29) is appended after it: 1x1 decor, not a facility, counts as a window for room quality; three or more in a room with no guest facility make a greenhouse. The crew bunk (2026-12-03) is a 2x1 staff-only bed, rotatable like a bed, and the rec console (2026-12-03) is a 1x1 staff-only solo recreation machine, used from an adjacent seat like a telescope. Both are appended last so their values do not shift. The 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair/table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox) is appended after them, same rule: new values go last so nothing shifts. The 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II) is appended after them, same rule. The wall light (2026-12-07) is appended after them, same rule: a 1x1 fixture mounted on an adjacent wall, emitting light that is blocked by walls, closed doors and vents (an open door lets it spill through, Matt 2026-12-14; windows let it through too, Matt 2026-12-15); its colour and intensity are stored per light. The spacesuit rack (EVA step 1, Matt ratified 2026-12-15) is appended after it, same rule: a 1x1 rack holding heavy EVA suits (Main owns the unified suit inventory, 2 suits per built rack); it fills no guest need and is not a facility.
+enum Machine { NONE, LIFE_SUPPORT, BED, BASIC_TABLE, KITCHEN, VENDING, GENERATOR, MEDICAL_BED, MEDICAL_VENDING, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD }  # The generic ENTERTAINMENT box was retired by the entertainment rework (2026-11-22) and its enum slot removed, so KITCHEN and the machines after it shifted down by one; no code uses raw int Machine values. The four new entertainment machines are appended last so their values do not shift. A holovision set is a 2x1 screen, a sabacc table is 2x2, a holo-chess set is a single tile, and a telescope must sit near a window. The chair (2026-11-23) is appended after them: it is not a facility, it marks where an adjacent use happens. The reactor (2026-11-24) is appended after it: a 2x2 power block producing 40, five times a generator's 8. The potted plant (2026-11-29) is appended after it: 1x1 decor, not a facility, counts as a window for room quality; three or more in a room with no guest facility make a greenhouse. The crew bunk (2026-12-03) is a 2x1 staff-only bed, rotatable like a bed, and the rec console (2026-12-03) is a 1x1 staff-only solo recreation machine, used from an adjacent seat like a telescope. Both are appended last so their values do not shift. The 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair/table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox) is appended after them, same rule: new values go last so nothing shifts. The 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II) is appended after them, same rule. The wall light (2026-12-07) is appended after them, same rule: a 1x1 fixture mounted on an adjacent wall, emitting light that is blocked by walls, closed doors and vents (an open door lets it spill through, Matt 2026-12-14; windows let it through too, Matt 2026-12-15); its colour and intensity are stored per light. The spacesuit rack (EVA step 1, Matt ratified 2026-12-15) is appended after it, same rule: a 1x1 rack holding heavy EVA suits (Main owns the unified suit inventory, 2 suits per built rack); it fills no guest need and is not a facility.
 ## Power a machine draws while switched on, in units. A generator
 ## produces GENERATOR_OUTPUT instead, a reactor REACTOR_OUTPUT.
 ## Beds and bunks draw nothing: a bed is furniture, not a
@@ -101,6 +101,7 @@ const POWER_USE := {
 	Machine.CAT_BED: 0,  # floor pet items draw no power (Matt, 2026-12-27)
 	Machine.MOUSETRAP: 0,
 	Machine.CAT_TOY: 0,
+	Machine.CRYOPOD: 3,  # CRYOPOD (Matt, 2026-12-27): premium guest-only medical/rest pod, Medical II
 }
 
 
@@ -113,7 +114,7 @@ const POWER_USE := {
 ## supply, not guest facilities. Room type and dedication are
 ## decided by RoomMap (CATEGORY_FOR_MACHINE), not by this list.
 static func is_guest_facility(machine: int) -> bool:
-	return machine == Machine.BED or machine == Machine.BASIC_TABLE or machine == Machine.MEDICAL_BED or machine == Machine.HOLOVISION or machine == Machine.SABACC or machine == Machine.HOLO_CHESS or machine == Machine.TELESCOPE or machine == Machine.DOUBLE_BED or machine == Machine.ELEGANT_TABLE or machine == Machine.BAR or machine == Machine.JUKEBOX or machine == Machine.LARGE_TABLE
+	return machine == Machine.BED or machine == Machine.BASIC_TABLE or machine == Machine.MEDICAL_BED or machine == Machine.HOLOVISION or machine == Machine.SABACC or machine == Machine.HOLO_CHESS or machine == Machine.TELESCOPE or machine == Machine.DOUBLE_BED or machine == Machine.ELEGANT_TABLE or machine == Machine.BAR or machine == Machine.JUKEBOX or machine == Machine.LARGE_TABLE or machine == Machine.CRYOPOD
 
 ## True when `machine` is staff-only: only staff can place it
 ## (station_view.gd) and only staff can use it (guest.gd and
@@ -202,6 +203,8 @@ static func machine_size(machine: int) -> Vector2i:
 	match machine:
 		Machine.SABACC, Machine.REACTOR, Machine.DOUBLE_BED, Machine.FERN, Machine.LARGE_TABLE, Machine.REFRIGERATOR, Machine.LIFE_SUPPORT_MK_II, Machine.FUEL_TANK:
 			return Vector2i(2, 2)
+		Machine.CRYOPOD:
+			return Vector2i(3, 2)  # 96x64 sprite, rotatable
 		Machine.FOUNTAIN:
 			return Vector2i(3, 3)
 		Machine.LARGE_FUEL_TANK:
@@ -300,7 +303,7 @@ static func facility_capacity(machine: int) -> int:
 ## tile has an unreachable anchor but a reachable other half
 ## (Matt playtest 2026-12-15, "no bed free" with a bunk present).
 static func uses_footprint_tile(machine: int) -> bool:
-	return machine == Machine.BED or machine == Machine.CREW_BUNK or machine == Machine.DOUBLE_BED or machine == Machine.MEDICAL_BED
+	return machine == Machine.BED or machine == Machine.CREW_BUNK or machine == Machine.DOUBLE_BED or machine == Machine.MEDICAL_BED or machine == Machine.CRYOPOD
 
 
 static func uses_adjacent_seat(machine: int) -> bool:
@@ -391,6 +394,7 @@ const WEAR_LIMITS := {
 	Machine.TRASHCAN: 10,  # ten prevented messes fill it; wear increments only on a prevented mess, never on use, and repair is taking out the trash (Matt, 2026-12-16)
 	Machine.COFFEE: 5,  # wear rolls on refill only, never on use (Matt, 2026-12-26); curve in add_wear
 	Machine.MOUSETRAP: 1,  # sprung = worn/broken; a staff repair job resets it (Matt, 2026-12-27)
+	Machine.CRYOPOD: 5,  # CRYOPOD wear limit 5 (Matt ratified proposal, 2026-12-27)
 }
 ## Furniture never wears (Matt, 2026-12-16): dining/large/elegant
 ## tables, bed, double bed, crew bunk, bar and sabacc have no

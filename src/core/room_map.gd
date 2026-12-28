@@ -117,6 +117,7 @@ const CATEGORY_FOR_MACHINE := {
 	StationGrid.Machine.REC_CONSOLE: "Crew Quarters",
 	StationGrid.Machine.MEDICAL_BED: "Medbay",
 	StationGrid.Machine.MEDICAL_VENDING: "Medbay",
+	StationGrid.Machine.CRYOPOD: "Medbay",  # CRYOPOD: Medbay category, fills no NEED_FOR_MACHINE need like other medical machines
 	StationGrid.Machine.FUEL_TANK: "Fuel Station",
 	StationGrid.Machine.LARGE_FUEL_TANK: "Fuel Station",
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: "Fuel Station",
@@ -194,6 +195,7 @@ const SERVICE_MACHINE_NEED := {
 	StationGrid.Machine.TELESCOPE: "recreation",
 	StationGrid.Machine.JUKEBOX: "recreation",
 	StationGrid.Machine.BAR: "recreation",
+	StationGrid.Machine.CRYOPOD: "rest",  # CRYOPOD is a rest alternative, so its room gets a Rest bar
 }
 ## Open hours are a 24-bit mask per service: bit h set means
 ## open during hour h (h:00 to h+1:00). The defaults below
@@ -1782,6 +1784,7 @@ const TIER_ITEM_NAMES := {
 	StationGrid.Machine.LARGE_FUEL_TANK: "Large fuel tank",
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: "Very large fuel tank",
 	StationGrid.Machine.COFFEE: "Coffee machine",
+	StationGrid.Machine.CRYOPOD: "Cryopod",
 }
 
 

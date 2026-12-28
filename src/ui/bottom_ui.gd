@@ -197,6 +197,7 @@ const MENU_TOOLS: Array = [
 	[StationView.Tool.CAT_BED, "Cat bed", "-"],
 	[StationView.Tool.MOUSETRAP, "Mousetrap", "-"],
 	[StationView.Tool.CAT_TOY, "Cat toy", "-"],
+	[StationView.Tool.CRYOPOD, "Cryopod", "-"],
 ]
 
 # Building-tab categories (Matt, 2026-12-15): [header, tools in
@@ -245,7 +246,7 @@ const MENU_CATEGORIES: Array = [
 		StationView.Tool.CREW_BUNK,
 	]],
 	["Medical", [
-		StationView.Tool.MEDICAL_BED, StationView.Tool.MEDICAL_VENDING,
+		StationView.Tool.MEDICAL_BED, StationView.Tool.MEDICAL_VENDING, StationView.Tool.CRYOPOD,
 	]],
 	["Extras", [
 		StationView.Tool.CHAIR, StationView.Tool.ELEGANT_CHAIR,

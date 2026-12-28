@@ -109,10 +109,10 @@ const CAT_HIRE_COST := 25
 ## holo-chess (Gaming I) leave the kit: the diner start has no
 ## beds until Hotel I is bought. Weapon upgrades are station-wide
 ## (tier 0 is the stock laser: 8 damage every 2.0s).
-## Licences: seven paths, tiers I-III, each tier bought only after
+## Licences: eight paths, tiers I-III (medical I-II), each tier bought only after
 ## the previous tier of its path is owned. A tier unlocks every
 ## machine listed for it; a machine with no tier is never gated.
-## Prices are the sheet's Tier List (1,640cr across 19 tiers).
+## Prices are the sheet's Tier List (medical path added 2026-12-27).
 ## Basics I and Dining I are FREE and owned from the start (the
 ## starter kit). A tier whose machines are not built yet is not
 ## offered in the shop until its machines exist — buying a tier
@@ -120,7 +120,7 @@ const CAT_HIRE_COST := 25
 ## automatically once its first machine is added to
 ## TIER_MACHINES. (Fuel was the last such tier; it landed
 ## 2026-12-15, so every tier now offers.)
-const TIER_PATHS: Array[String] = ["basics", "dining", "hotel", "gaming", "fuel", "liquor", "extras"]
+const TIER_PATHS: Array[String] = ["basics", "dining", "hotel", "gaming", "fuel", "liquor", "extras", "medical"]  # medical path added Matt 2026-12-27: Medical I bed/supplies, Medical II cryopod
 const TIER_PRICES := {
 	"basics_1": 0, "basics_2": 30, "basics_3": 250,
 	"dining_1": 0, "dining_2": 80, "dining_3": 150,
@@ -129,6 +129,7 @@ const TIER_PRICES := {
 	"fuel_1": 60, "fuel_2": 80, "fuel_3": 120,
 	"liquor_1": 80, "liquor_2": 100, "liquor_3": 120,
 	"extras_1": 60,
+	"medical_1": 100, "medical_2": 150,  # Skipper picks 2026-12-27 (Matt to ratify): Medical I/II licence prices
 }
 const TIER_LABELS := {
 	"basics_1": "Basics I", "basics_2": "Basics II", "basics_3": "Basics III",
@@ -138,6 +139,7 @@ const TIER_LABELS := {
 	"fuel_1": "Fuel I", "fuel_2": "Fuel II", "fuel_3": "Fuel III",
 	"liquor_1": "Liquor I", "liquor_2": "Liquor II", "liquor_3": "Liquor III",
 	"extras_1": "Extras I",
+	"medical_1": "Medical I", "medical_2": "Medical II",
 }
 ## Machines each tier unlocks (built machines only). A tier's
 ## unbuilt items live in the sheet, not here, so a tier with no
@@ -150,7 +152,9 @@ const TIER_LABELS := {
 ##     like the crew bunk and rec console)
 ##   Basics II: toilet, plant, window, trashcan (Matt moved the
 ##     trashcan here from Basics I, 2026-12-16)
-##   Basics III: reactor, life support Mk II, medical bed, medical vending
+##   Basics III: reactor, life support Mk II
+##   Medical I: medical bed, medical vending (moved from Basics III, Matt 2026-12-27)
+##   Medical II: cryopod
 ##   Dining I: basic table, vending, chair
 ##   Dining II: kitchen, large table, booth, refrigerator
 ##   Dining III: gourmet kitchen, elegant chair, elegant table, checkered floor
@@ -170,7 +174,7 @@ const TIER_LABELS := {
 const TIER_MACHINES := {
 	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.SUIT_RACK],
 	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE, StationGrid.Machine.CAT_BED, StationGrid.Machine.MOUSETRAP, StationGrid.Machine.CAT_TOY],  # cat bed/mousetrap/cat toy Basics II (Matt, 2026-12-27; mousetrap his pick, bed/toy Skipper)
-	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING, StationGrid.Machine.LIFE_SUPPORT_MK_II],
+	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.LIFE_SUPPORT_MK_II],
 	"dining_1": [StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
 	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH, StationGrid.Machine.REFRIGERATOR],
 	"dining_3": [StationGrid.Machine.GOURMET_KITCHEN, StationGrid.Machine.ELEGANT_TABLE, StationGrid.Machine.ELEGANT_CHAIR],
@@ -187,6 +191,8 @@ const TIER_MACHINES := {
 	"liquor_2": [StationGrid.Machine.BARSTOOL, StationGrid.Machine.WINE_RACK],
 	"liquor_3": [StationGrid.Machine.LIQUOR_SHELF, StationGrid.Machine.JUKEBOX],
 	"extras_1": [StationGrid.Machine.FERN, StationGrid.Machine.FOUNTAIN],
+	"medical_1": [StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING],
+	"medical_2": [StationGrid.Machine.CRYOPOD],  # CRYOPOD Medical II (Matt, 2026-12-27)
 }
 ## The shop never offers more rows than the trader inspector can
 ## render (inspector_ui.gd MAX_SHOP_ROWS). Keep the two in step.

@@ -305,7 +305,7 @@ func _apply_tabs(kind: String) -> String:
 	return _tab
 
 
-# The most stock a trader can ever offer: 7 licence rows + 1 weapon
+# The most stock a trader can ever offer: 8 licence rows + 1 weapon
 # upgrade + 2 cats + 2 staffbots, trimmed to 10 by Main (see
 # MAX_TRADER_STOCK) so the licences are never the rows cut. Rows
 # are slots, refilled from the live stock on every refresh: the

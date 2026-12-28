@@ -1445,7 +1445,7 @@ func _is_dedicated_room(cell: Vector2i, machine: int) -> bool:
 	var room := _rooms.room_at(cell)
 	if room == null or room.room_type == "Multi-purpose":
 		return false
-	if machine == StationGrid.Machine.MEDICAL_BED or machine == StationGrid.Machine.MEDICAL_VENDING:
+	if machine == StationGrid.Machine.MEDICAL_BED or machine == StationGrid.Machine.MEDICAL_VENDING or machine == StationGrid.Machine.CRYOPOD:
 		return room.room_type == "Medbay"
 	var need := RoomMap.need_for_machine(machine)
 	return not need.is_empty() and room.served_needs.has(need)
