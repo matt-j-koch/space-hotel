@@ -45,6 +45,10 @@ extends CanvasLayer
 ## by a focused button.
 
 var _main: Node = null
+# Need icons replace R/H/F letters (Matt, 2026-12-28). NEED_ICONS
+const NEED_ICON_REST: Texture2D = preload("res://assets/icons/rest.png")
+const NEED_ICON_HUNGER: Texture2D = preload("res://assets/icons/hunger.png")
+const NEED_ICON_FUN: Texture2D = preload("res://assets/icons/fun.png")
 var _timer: Timer
 var _log_version := -1  # last log version drawn; -1 forces the first draw
 var _people_rows := {}  # agent key String -> Dictionary of row controls
@@ -979,26 +983,30 @@ func _on_events_button() -> void:
 # before they leave (they use facilities like guests, so their rows
 # read like a guest's, minus satisfaction); rats get just a name and HP.
 
-func _need_bar(parent: Control, letter: String) -> ProgressBar:
-	# One need bar is a single fixed-width column (letter + bar),
-	# so the staff rows and their header line up.
+func _need_bar(parent: Control, icon: Texture2D, need_name: String) -> ProgressBar:
+	# One need bar is a single fixed-width column (icon + bar:
+	# 16 + ROW_SEP + 48 = COL_NEED), so rows and header line up.
 	var box := HBoxContainer.new()
 	box.add_theme_constant_override("separation", ROW_SEP)
 	box.custom_minimum_size = Vector2(COL_NEED, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(box)
-	var tag := Label.new()
-	tag.text = letter
-	tag.add_theme_font_size_override("font_size", 14)
-	tag.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tag := TextureRect.new()
+	tag.texture = icon
+	tag.custom_minimum_size = Vector2(16, 16)
+	tag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tag.tooltip_text = need_name
+	tag.mouse_filter = Control.MOUSE_FILTER_PASS
 	box.add_child(tag)
 	var bar := ProgressBar.new()
 	bar.min_value = 0.0
 	bar.max_value = 100.0
 	bar.show_percentage = false
-	bar.custom_minimum_size = Vector2(56, 12)
+	bar.custom_minimum_size = Vector2(48, 12)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bar.tooltip_text = need_name
+	bar.mouse_filter = Control.MOUSE_FILTER_PASS
 	# Fill colour follows the need level (NeedBarColors),
 	# set with the value on every refresh.
 	NeedBarColors.set_need_value(bar, 0.0)
@@ -1237,9 +1245,9 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		sat_label.add_theme_font_size_override("font_size", 14)
 		row.add_child(sat_label)
 		out["sat"] = sat_label
-		out["rest"] = _need_bar(row, "R")
-		out["hunger"] = _need_bar(row, "H")
-		out["rec"] = _need_bar(row, "F")
+		out["rest"] = _need_bar(row, NEED_ICON_REST, "Rest")
+		out["hunger"] = _need_bar(row, NEED_ICON_HUNGER, "Hunger")
+		out["rec"] = _need_bar(row, NEED_ICON_FUN, "Fun")
 		var wallet_label := Label.new()
 		wallet_label.custom_minimum_size = Vector2(COL_WALLET, 0)
 		wallet_label.add_theme_font_size_override("font_size", 14)
@@ -1267,9 +1275,9 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		row.add_child(type_label)
 		out["type"] = type_label
 	elif kind == "staff":
-		out["rest"] = _need_bar(row, "R")
-		out["hunger"] = _need_bar(row, "H")
-		out["rec"] = _need_bar(row, "F")
+		out["rest"] = _need_bar(row, NEED_ICON_REST, "Rest")
+		out["hunger"] = _need_bar(row, NEED_ICON_HUNGER, "Hunger")
+		out["rec"] = _need_bar(row, NEED_ICON_FUN, "Fun")
 		_add_staff_columns(row, out)
 	elif kind == "bot":
 		var power_label := Label.new()
@@ -1279,9 +1287,9 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		out["power"] = power_label
 		_add_staff_columns(row, out)
 	elif kind == "trader":
-		out["rest"] = _need_bar(row, "R")
-		out["hunger"] = _need_bar(row, "H")
-		out["rec"] = _need_bar(row, "F")
+		out["rest"] = _need_bar(row, NEED_ICON_REST, "Rest")
+		out["hunger"] = _need_bar(row, NEED_ICON_HUNGER, "Hunger")
+		out["rec"] = _need_bar(row, NEED_ICON_FUN, "Fun")
 		var wallet_label := Label.new()
 		wallet_label.custom_minimum_size = Vector2(COL_WALLET, 0)
 		wallet_label.add_theme_font_size_override("font_size", 14)

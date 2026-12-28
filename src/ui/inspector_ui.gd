@@ -31,6 +31,10 @@ extends CanvasLayer
 ## Marker INSPECTOR_TABS_REWORK_2026_12_28.
 
 var _main: Node = null
+# Need icons replace R/H/F letters (Matt, 2026-12-28). NEED_ICONS
+const NEED_ICON_REST: Texture2D = preload("res://assets/icons/rest.png")
+const NEED_ICON_HUNGER: Texture2D = preload("res://assets/icons/hunger.png")
+const NEED_ICON_FUN: Texture2D = preload("res://assets/icons/fun.png")
 var _person_key: String = ""  # get_people() key of the agent this copy shows, or "light:x,y" for a light
 var _light_anchor := Vector2i(-1, -1)
 var _light_is_wall := false  # wall-light overlay vs lamp sharing the cell  # light cell when this copy inspects a light, else (-1,-1)
@@ -153,12 +157,16 @@ func _clamp_panel_position(pos: Vector2) -> Vector2:
 	return pos
 
 
-func _need_bar(parent: Control, letter: String) -> ProgressBar:
-	var tag := Label.new()
-	tag.text = letter
-	tag.add_theme_font_size_override("font_size", 14)
+func _need_bar(parent: Control, icon: Texture2D, need_name: String) -> ProgressBar:
+	var tag := TextureRect.new()
+	tag.texture = icon
+	tag.custom_minimum_size = Vector2(16, 16)
+	tag.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tag.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tag.tooltip_text = need_name
 	parent.add_child(tag)
 	var bar := ProgressBar.new()
+	bar.tooltip_text = need_name
 	bar.min_value = 0.0
 	bar.max_value = 100.0
 	bar.show_percentage = false
@@ -206,9 +214,9 @@ func _build_inspector() -> void:
 	var needs_row := HBoxContainer.new()
 	needs_row.add_theme_constant_override("separation", 8)
 	body.add_child(needs_row)
-	_insp["rest"] = _need_bar(needs_row, "R")
-	_insp["hunger"] = _need_bar(needs_row, "H")
-	_insp["rec"] = _need_bar(needs_row, "F")
+	_insp["rest"] = _need_bar(needs_row, NEED_ICON_REST, "Rest")
+	_insp["hunger"] = _need_bar(needs_row, NEED_ICON_HUNGER, "Hunger")
+	_insp["rec"] = _need_bar(needs_row, NEED_ICON_FUN, "Fun")
 	_insp["needs_row"] = needs_row
 	var hp_parts := _value_bar_row(body, "HP", 180.0, NeedBarColors.HP_BAR_COLOR)  # HP_BAR_RED
 	_insp["hp_row"] = hp_parts["row"]
