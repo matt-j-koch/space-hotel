@@ -689,7 +689,7 @@ func refresh() -> void:
 	# staff/guest/bot and, same treatment, the trader.
 	personality_label.text = personality
 	var thought_label: Label = _insp["thought"] as Label
-	thought_label.visible = overview and (kind == "guest" or kind == "staff" or kind == "bot" or kind == "trader")
+	thought_label.visible = overview and (kind == "guest" or kind == "staff" or kind == "bot" or kind == "trader" or kind == "cat")
 	if thought_label.visible:
 		var thought_text: String = String(d.get("thought", ""))
 		thought_label.text = thought_text if not thought_text.is_empty() else "—"
@@ -760,18 +760,14 @@ func refresh() -> void:
 		wallet_label.text = "%dcr · spent %dcr · leaves in %ds" % [int(d["wallet"]), int(d["spent"]), int(d["stay"])]
 	else:
 		wallet_label.visible = false
-	# Thought/action line: job/activity only now (HP is the bar
-	# above); combining thought and action is still Matt's open
-	# discussion, so both lines stay as they were.
+	# THOUGHT_ACTION_MERGED: thought label above is the one
+	# merged line; no separate job/action line.
 	var stats_label: Label = _insp["stats"] as Label
 	var work_label: Label = _insp["work"] as Label
 	var skills_grid: GridContainer = _insp["skills_grid"] as GridContainer
 	work_label.visible = false
 	skills_grid.visible = false
-	if overview and (kind == "staff" or kind == "bot" or kind == "trader" or kind == "cat"):
-		stats_label.visible = true
-		stats_label.text = String(d["job"])
-	elif kind == "raider":
+	if kind == "raider":
 		stats_label.visible = true
 		stats_label.text = String(d["detail"])
 	else:

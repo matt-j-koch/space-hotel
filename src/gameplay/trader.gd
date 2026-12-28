@@ -165,6 +165,7 @@ func is_alive() -> bool:
 
 ## What the trader is doing, for the People tab and the inspector.
 func activity_text() -> String:
+	# THOUGHT_ACTION_MERGED: alert/facility thought wins, else activity.
 	match state:
 		State.DEPARTING:
 			return "Leaving"
@@ -173,17 +174,14 @@ func activity_text() -> String:
 		State.DEAD:
 			return "Dead"
 		State.FIGHTING:
-			return "Fighting a raider"
+			return thought if not thought.is_empty() else "Fighting a raider"
 		State.FLEEING:
-			return "Fleeing"
-		State.USING:
-			return "Using a facility"
-		State.TO_FACILITY:
-			return "Going to a facility"
+			return thought if not thought.is_empty() else "Fleeing"
+		State.USING, State.TO_FACILITY:
+			return thought if not thought.is_empty() else "Using a facility"
 		State.WANDER:
-			return "Wandering"
+			return thought if not thought.is_empty() else "Wandering"
 	return "Selling"
-
 
 ## One-line HUD status: "Mara Voss · Trader: Rest 100 Hunger 100
 ## Fun 100 | HP 100 Cr 87 | Open for business". No satisfaction:

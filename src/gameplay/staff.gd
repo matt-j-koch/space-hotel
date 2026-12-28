@@ -1171,28 +1171,62 @@ func current_job_kind() -> String:
 	return String(_job["kind"])
 
 
+## THOUGHT_ACTION_MERGED (Matt, 2026-12-28): one line, thought
+## voice + job object ("Building the vending machine"). Alert
+## thoughts override the merged activity.
+const ALERT_THOUGHT_PREFIXES := ["Build held", "No air", "Help!", "Starving", "Collapsed", "Tantrum", "Shut down", "Stranded", "Fleeing", "Raiders", "Get down", "No way", "Caught", "That hurt", "Good bout"]
+
+
+func _is_alert_thought() -> bool:
+	for prefix in ALERT_THOUGHT_PREFIXES:
+		if thought.begins_with(String(prefix)):
+			return true
+	return false
+
+
+func _job_activity_label(job: Dictionary) -> String:
+	var label := _job_label(job)
+	var eva := label.begins_with("EVA ")
+	if eva:
+		label = label.substr(4)
+	var verbs := {"repair": "Repairing", "fix": "Fixing", "cook": "Cooking", "refill": "Refilling", "bartend": "Bartending", "hunt": "Hunting", "fight": "Fighting", "build": "Building", "clean": "Cleaning"}
+	var split := label.find(" ")
+	var verb := label if split < 0 else label.substr(0, split)
+	var rest := "" if split < 0 else label.substr(split)
+	var out := String(verbs.get(verb, verb.capitalize())) + rest
+	return out + " (EVA)" if eva else out
+
+
+func activity_text() -> String:
+	if _is_alert_thought():
+		return thought
+	if state == State.WORKING and not _job.is_empty():
+		return _job_activity_label(_job)
+	if not thought.is_empty():
+		return thought
+	if not _job.is_empty():
+		return "Going to " + _job_label(_job)
+	return "Idle"
+
+
 func status_line() -> String:
-	var job_text := "idle" if _job.is_empty() else _job_label(_job)
-	if not _use_need.is_empty():
-		job_text = "using the %s" % _machine_label(_use_machine)
-	if _suited:
+	var job_text := activity_text()
+	if _suited and not job_text.contains("(EVA)"):
 		job_text += " [suited]"
-	if _stranded:
-		job_text += " [stranded]"
 	# A staffbot has no needs and no trait: show power state
 	# instead (OFF while shut down for lack of power). A bot's
 	# name is its designation ("Unit 1"), not a human name.
 	if is_bot:
 		var power_text := "" if _powered else " (OFF)"
 		var bot_name := agent_name if not agent_name.is_empty() else "Bot %d" % staff_id
-		return "%s: HP %d  |  %s (%s)%s  |  Skills: %s" % [
-			bot_name, int(health), thought, job_text, power_text, _skills_text(),
+		return "%s: HP %d  |  %s%s  |  Skills: %s" % [
+			bot_name, int(health), job_text, power_text, _skills_text(),
 		]
 	# The name leads: "Mara Voss [Workaholic]: ...". When no name
 	# was assigned (tests), the old "Staff %d" label stands.
 	var who := agent_name if not agent_name.is_empty() else "Staff %d" % staff_id
-	return "%s [%s]: Rest %d  Hunger %d  Fun %d  HP %d  Work x%.2f  |  %s (%s)  |  Skills: %s" % [
-		who, TRAIT_NAMES[_trait], int(rest), int(hunger), int(recreation), int(health), need_work_multiplier(), thought, job_text, _skills_text(),
+	return "%s [%s]: Rest %d  Hunger %d  Fun %d  HP %d  Work x%.2f  |  %s  |  Skills: %s" % [
+		who, TRAIT_NAMES[_trait], int(rest), int(hunger), int(recreation), int(health), need_work_multiplier(), job_text, _skills_text(),
 	]
 
 
@@ -2977,27 +3011,8 @@ func _machine_label(machine: int) -> String:
 func _start_working() -> void:
 	state = State.WORKING
 	_work_timer = _work_time(String(_job["kind"]), _target_cell)
-	if _job["kind"] == "repair":
-		thought = "Repairing..."
-	elif _job["kind"] == "fix":
-		if _grid.is_door_broken(_target_cell):
-			thought = "Fixing the door..."
-		else:
-			thought = "Fixing the wall..."
-	elif _job["kind"] == "cook":
-		thought = "Cooking a gourmet meal..." if bool(_job.get("gourmet", false)) else "Cooking..."
-	elif _job["kind"] == "bartend":
-		thought = "Bartending..."
-	elif _job["kind"] == "refill":
-		thought = "Refilling coffee..."
-	elif _job["kind"] == "build":
-		thought = "Building..."
-	else:
-		thought = "Cleaning..."
-	if bool(_job.get("eva", false)):
-		thought += " (EVA)"
+	thought = _job_activity_label(_job) + "..."
 	status_changed.emit()
-
 
 func _finish_work() -> void:
 	var job := _job

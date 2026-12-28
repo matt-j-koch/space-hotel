@@ -104,7 +104,6 @@ const COL_TRAIT := 100
 # crowding Thought. Type narrows to fund it; the longest type
 # ("Overnight traveller · VIP") still fits.
 const COL_TRAIT_GUEST := 200
-const COL_JOB := 130
 const COL_PRIO := 48
 const COL_FIRE := 55
 const COL_MEAL := 78  # preferred meal tier button (Matt, 2026-12-15), before Fire; bots show a dash
@@ -119,7 +118,6 @@ const SKILL_COLUMNS: Array = [
 ]
 ## Longest job/type label shown in its column before it is cut
 ## off (the full text is the tooltip).
-const JOB_COLUMN_CHARS := 18
 const TYPE_COLUMN_CHARS := 27
 
 # [tool enum value, button label, hotkey hint] — order matches the old
@@ -1029,11 +1027,6 @@ func _add_staff_columns(row: HBoxContainer, out: Dictionary) -> void:
 	trait_label.add_theme_font_size_override("font_size", 14)
 	row.add_child(trait_label)
 	out["trait"] = trait_label
-	var job_label := Label.new()
-	job_label.custom_minimum_size = Vector2(COL_JOB, 0)
-	job_label.add_theme_font_size_override("font_size", 14)
-	row.add_child(job_label)
-	out["job"] = job_label
 
 
 func _header_spacer(w: int) -> Control:
@@ -1139,7 +1132,6 @@ func _build_staff_header() -> void:
 	for entry in SKILL_COLUMNS:
 		name_cells.append([String(entry[1]), COL_SKILL, true])
 	name_cells.append(["Trait", COL_TRAIT, false])
-	name_cells.append(["Job", COL_JOB, false])
 	name_cells.append(["Thought", -1, false])
 	name_cells.append(["Meal", COL_MEAL, true])
 	name_cells.append(["", COL_FIRE, false])
@@ -1147,7 +1139,7 @@ func _build_staff_header() -> void:
 		["", COL_NAME, false], ["", COL_HP, false],
 		["Needs:", COL_NEEDS_GROUP, false],
 		["Skills:", COL_SKILLS_GROUP, false],
-		["", COL_TRAIT, false], ["", COL_JOB, false],
+		["", COL_TRAIT, false],
 		["", -1, false],
 		["", COL_MEAL, false],
 		["", COL_FIRE, false],
@@ -1162,12 +1154,12 @@ func _build_trader_header() -> void:
 		["", COL_NAME, false], ["", COL_HP, false],
 		["Needs:", COL_NEEDS_GROUP, false],
 		["", COL_WALLET, false], ["", COL_STAY, false],
-		["", COL_JOB, false], ["", -1, false],
+		["", -1, false],
 	], [
 		["Trader", COL_NAME, false], ["HP", COL_HP, false],
 		["Rest", COL_NEED, true], ["Hunger", COL_NEED, true], ["Fun", COL_NEED, true],
 		["Wallet", COL_WALLET, false], ["Stay", COL_STAY, false],
-		["Job", COL_JOB, false], ["Thought", -1, false],
+		["Thought", -1, false],
 	])
 	_headers_built["trader"] = true
 
@@ -1201,10 +1193,10 @@ func _build_cat_header() -> void:
 		return
 	_build_header(%CatsRows, [
 		["", COL_NAME, false], ["", COL_HP, false],
-		["", COL_JOB, false], ["", -1, false],
+		["", -1, false],
 	], [
 		["Cat", COL_NAME, false], ["HP", COL_HP, false],
-		["Job", COL_JOB, false], ["Thought", -1, false],
+		["Thought", -1, false],
 	])
 	_headers_built["cat"] = true
 
@@ -1287,12 +1279,6 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		out["power"] = power_label
 		_add_staff_columns(row, out)
 	elif kind == "trader":
-		# The trader: need bars and wallet like a guest (they use
-		# facilities and pay for them), plus the seconds left
-		# before they leave on their own. No satisfaction: traders
-		# do not have one. The activity ("Selling" / "Leaving")
-		# gets its own Job column; the old "Trader" detail text
-		# was just the section name again, so it is gone.
 		out["rest"] = _need_bar(row, "R")
 		out["hunger"] = _need_bar(row, "H")
 		out["rec"] = _need_bar(row, "F")
@@ -1306,11 +1292,6 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		stay_label.add_theme_font_size_override("font_size", 14)
 		row.add_child(stay_label)
 		out["stay"] = stay_label
-		var job_label := Label.new()
-		job_label.custom_minimum_size = Vector2(COL_JOB, 0)
-		job_label.add_theme_font_size_override("font_size", 14)
-		row.add_child(job_label)
-		out["job"] = job_label
 	elif kind == "raider":
 		# The weapon is the raider's one distinguishing column.
 		var weapon_label := Label.new()
@@ -1319,13 +1300,7 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		row.add_child(weapon_label)
 		out["weapon"] = weapon_label
 	elif kind == "cat":
-		# The cat's activity ("Wandering", "Hunting a rat",
-		# "Being pet") gets its own Job column.
-		var job_label := Label.new()
-		job_label.custom_minimum_size = Vector2(COL_JOB, 0)
-		job_label.add_theme_font_size_override("font_size", 14)
-		row.add_child(job_label)
-		out["job"] = job_label
+		pass  # activity is the merged Thought line
 	# No kind gets a detail label any more: every section is a
 	# table now, and each value has its own titled column.
 	var thought_label := Label.new()
@@ -1411,28 +1386,22 @@ func _update_person_row(row: Dictionary, d: Dictionary) -> void:
 		NeedBarColors.set_need_value(row["hunger"] as ProgressBar, float(d["hunger"]))
 		NeedBarColors.set_need_value(row["rec"] as ProgressBar, float(d["rec"]))
 		_update_staff_columns(row, d)
-		(row["thought"] as Label).text = _staff_thought_text(d)
+		(row["thought"] as Label).text = String(d["thought"])
 	elif kind == "bot":
 		(row["power"] as Label).text = "(OFF)" if not bool(d["powered"]) else ""
 		_update_staff_columns(row, d)
-		(row["thought"] as Label).text = _staff_thought_text(d)
+		(row["thought"] as Label).text = String(d["thought"])
 	elif kind == "raider":
 		(row["weapon"] as Label).text = String(d["detail"])
 	elif kind == "cat":
-		# The cat's activity is its own Job column; the thought
-		# column is empty (cats have no thought).
-		_set_truncated(row["job"], String(d["job"]), JOB_COLUMN_CHARS)
 		(row["thought"] as Label).text = String(d["thought"])
 	elif kind == "trader":
-		# The trader: need bars and wallet like a guest, seconds
-		# left before they leave on their own in the stay slot,
-		# activity in the Job column, thought in the thought slot.
+		# THOUGHT_ACTION_MERGED: one merged line in Thought.
 		NeedBarColors.set_need_value(row["rest"] as ProgressBar, float(d["rest"]))
 		NeedBarColors.set_need_value(row["hunger"] as ProgressBar, float(d["hunger"]))
 		NeedBarColors.set_need_value(row["rec"] as ProgressBar, float(d["rec"]))
 		(row["wallet"] as Label).text = "Cr %d · spent %d" % [int(d["wallet"]), int(d["spent"])]
 		(row["stay"] as Label).text = "Leaves in %ds" % int(d["stay"])
-		_set_truncated(row["job"], String(d["job"]), JOB_COLUMN_CHARS)
 		(row["thought"] as Label).text = String(d["thought"])
 	# Rats show name and HP only.
 	# Staff/bot rows carry a Fire button: hidden for for-sale
@@ -1470,21 +1439,6 @@ func _update_staff_columns(row: Dictionary, d: Dictionary) -> void:
 	if row.has("trait"):
 		(row["trait"] as Label).text = String(d.get("trait", ""))
 		(row["trait"] as Label).tooltip_text = String(d.get("trait", ""))
-	if row.has("job"):
-		_set_truncated(row["job"], String(d["job"]), JOB_COLUMN_CHARS)
 
-
-## Staff/bot thought column: the thought plus the most recently
-## completed job. The current job has its own column now, so it
-## is not repeated here.
-func _staff_thought_text(d: Dictionary) -> String:
-	var text: String = String(d["thought"])
-	var last_job: String = String(d.get("last_job", ""))
-	if not last_job.is_empty() and last_job != String(d["job"]):
-		if text.is_empty():
-			text = "Last: " + last_job
-		else:
-			text += " · Last: " + last_job
-	return text
 
 
