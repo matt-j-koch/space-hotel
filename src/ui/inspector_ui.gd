@@ -171,9 +171,10 @@ func _need_bar(parent: Control, letter: String) -> ProgressBar:
 	return bar
 
 
-## Label + bar + number row (HP, satisfaction). Colour follows
-## the 0-100 level like need bars; caller passes percent.
-func _value_bar_row(parent: Control, label_text: String, bar_width: float) -> Dictionary:
+## Label + bar + number row (HP, satisfaction). Satisfaction
+## colour follows the 0-100 level like need bars; HP passes a
+## fixed red (Matt, 2026-12-28). Caller passes percent.
+func _value_bar_row(parent: Control, label_text: String, bar_width: float, fixed_color: Color = Color.TRANSPARENT) -> Dictionary:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 8)
 	parent.add_child(row)
@@ -187,7 +188,10 @@ func _value_bar_row(parent: Control, label_text: String, bar_width: float) -> Di
 	bar.show_percentage = false
 	bar.custom_minimum_size = Vector2(bar_width, 12)
 	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	NeedBarColors.set_need_value(bar, 0.0)
+	if fixed_color.a > 0.0:
+		NeedBarColors.set_fixed_value(bar, 0.0, fixed_color)
+	else:
+		NeedBarColors.set_need_value(bar, 0.0)
 	row.add_child(bar)
 	var value := Label.new()
 	value.add_theme_font_size_override("font_size", 14)
@@ -206,7 +210,7 @@ func _build_inspector() -> void:
 	_insp["hunger"] = _need_bar(needs_row, "H")
 	_insp["rec"] = _need_bar(needs_row, "F")
 	_insp["needs_row"] = needs_row
-	var hp_parts := _value_bar_row(body, "HP", 180.0)
+	var hp_parts := _value_bar_row(body, "HP", 180.0, NeedBarColors.HP_BAR_COLOR)  # HP_BAR_RED
 	_insp["hp_row"] = hp_parts["row"]
 	_insp["hp_bar"] = hp_parts["bar"]
 	_insp["hp_value"] = hp_parts["value"]
@@ -267,11 +271,11 @@ func _build_inspector() -> void:
 		cell.add_child(tag)
 		var bar := ProgressBar.new()
 		bar.min_value = 0.0
-		bar.max_value = 100.0  # value is level x 20, colour scale shared with need bars
+		bar.max_value = 100.0  # value is level x 20; fill always white (SKILL_BARS_WHITE)
 		bar.show_percentage = false
 		bar.custom_minimum_size = Vector2(48, 12)
 		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		NeedBarColors.set_need_value(bar, 0.0)
+		NeedBarColors.set_fixed_value(bar, 0.0, NeedBarColors.SKILL_BAR_COLOR)
 		cell.add_child(bar)
 		var value := Label.new()
 		value.add_theme_font_size_override("font_size", 14)
@@ -738,7 +742,7 @@ func refresh() -> void:
 	if hp_row.visible:
 		var max_hp: int = maxi(1, int(d["max_hp"]))
 		var hp_pct: float = 100.0 * float(d["hp"]) / float(max_hp)
-		NeedBarColors.set_need_value(_insp["hp_bar"] as ProgressBar, hp_pct)
+		NeedBarColors.set_fixed_value(_insp["hp_bar"] as ProgressBar, hp_pct, NeedBarColors.HP_BAR_COLOR)
 		(_insp["hp_value"] as Label).text = str(int(d["hp"]))
 	var sat_row: HBoxContainer = _insp["sat_row"] as HBoxContainer
 	var sat_net_label: Label = _insp["sat_net"] as Label
@@ -781,7 +785,7 @@ func refresh() -> void:
 		var skills: Dictionary = d.get("skills", {})
 		for skill_name in ["Soc", "Bld", "Rep", "Cook", "Cln", "Cmb"]:
 			var level: int = int(skills.get(skill_name, 3))
-			NeedBarColors.set_need_value(_insp["skill_bar_%s" % skill_name] as ProgressBar, float(level) * 20.0)
+			NeedBarColors.set_fixed_value(_insp["skill_bar_%s" % skill_name] as ProgressBar, float(level) * 20.0, NeedBarColors.SKILL_BAR_COLOR)
 			(_insp["skill_value_%s" % skill_name] as Label).text = str(level)
 		work_label.visible = true
 		var last_job: String = String(d.get("last_job", ""))
