@@ -2724,8 +2724,9 @@ func _stop_chat() -> void:
 
 ## Queue a floating plus/minus pop (Matt, 2026-12-28): kind is
 ## "credits" or "satisfaction", no numbers. Same kind+sign
-## already showing merges by refreshing its timer; cap POP_CAP,
-## oldest dropped. Marker FLOATING_POPS.
+## already showing merges by refreshing its timer (age kept, so
+## height does not snap back); cap POP_CAP, oldest dropped.
+## Marker FLOATING_POPS.
 func pop_feedback(kind: String, positive: bool) -> void:
 	for pop in _pops:
 		var entry: Dictionary = pop
@@ -2733,7 +2734,7 @@ func pop_feedback(kind: String, positive: bool) -> void:
 			entry["timer"] = POP_DURATION
 			_redraw_pops()
 			return
-	_pops.append({"kind": kind, "positive": positive, "timer": POP_DURATION})
+	_pops.append({"kind": kind, "positive": positive, "timer": POP_DURATION, "age": 0.0})
 	while _pops.size() > POP_CAP:
 		_pops.pop_front()
 	if _pop_overlay == null and is_inside_tree():
@@ -2748,9 +2749,13 @@ func pop_feedback(kind: String, positive: bool) -> void:
 func _tick_pops(delta: float) -> void:
 	if _pops.is_empty():
 		return
+	# Real time, not game time: speed controls scale delta, pops
+	# should live POP_DURATION real seconds at 1x/2x/3x alike.
+	var real_delta: float = delta / maxf(Engine.time_scale, 0.001)
 	for i in range(_pops.size() - 1, -1, -1):
 		var entry: Dictionary = _pops[i]
-		entry["timer"] = float(entry["timer"]) - delta
+		entry["timer"] = float(entry["timer"]) - real_delta
+		entry["age"] = float(entry.get("age", 0.0)) + real_delta
 		if float(entry["timer"]) <= 0.0:
 			_pops.remove_at(i)
 	_redraw_pops()
@@ -2769,7 +2774,10 @@ func _draw_pops(canvas: CanvasItem) -> void:
 		var entry: Dictionary = _pops[i]
 		var t: float = 1.0 - float(entry["timer"]) / POP_DURATION
 		var alpha: float = 1.0 if t < 0.66 else 1.0 - (t - 0.66) / 0.34
-		var centre := Vector2((float(i) - float(_pops.size() - 1) / 2.0) * 36.0, -36.0 - POP_RISE * t)
+		# Height from age (capped), not timer: a merged pop keeps
+		# rising instead of snapping back to its start height.
+		var rise_t: float = minf(float(entry.get("age", 0.0)) / POP_DURATION, 1.0)
+		var centre := Vector2((float(i) - float(_pops.size() - 1) / 2.0) * 36.0, -36.0 - POP_RISE * rise_t)
 		var tint := Color(1.0, 1.0, 1.0, alpha)
 		var icon: Texture2D = POP_CREDITS_TEXTURE if String(entry["kind"]) == "credits" else POP_SATISFACTION_TEXTURE
 		canvas.draw_texture_rect(icon, Rect2(centre + Vector2(-16, -8), Vector2(16, 16)), false, tint)

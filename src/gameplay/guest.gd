@@ -2694,6 +2694,10 @@ func _start_leaving() -> void:
 	_depart_wait = 0.0
 	_stranded_timer = 0.0
 	_departure_tip = _calculate_tip()
+	if _departure_tip > 0:
+		# Pop at boarding, while still visible at the airlock:
+		# _finish_departure frees the guest the same frame.
+		pop_feedback("credits", true)
 	thought = "Boarding shuttle..."
 	if _departure_tip > 0:
 		thought += " (tipping %dcr!)" % _departure_tip
@@ -2716,7 +2720,6 @@ func _finish_departure() -> void:
 	# immediately use the airlock room again.
 	if _departure_tip > 0:
 		credits -= _departure_tip
-		pop_feedback("credits", true)
 		tipped.emit(_departure_tip, self)
 	_release_all_claims()
 	state = State.IDLE
@@ -3910,7 +3913,8 @@ func _thief_catch_check(price: int) -> bool:
 	if credits >= price * 2:
 		credits -= price * 2
 		spent += price * 2
-		pop_feedback("credits", true)
+		if price > 0:
+			pop_feedback("credits", true)
 		paid.emit(price * 2, self, _ledger_category())
 		_use_stolen = false
 		_use_paid = true
