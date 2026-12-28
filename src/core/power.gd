@@ -22,6 +22,7 @@ var _grid: StationGrid = null
 var _generated := 0  # total power produced by generators that are on
 var _used := 0  # total power drawn by powered machines
 var _powered := {}  # Vector2i -> true; machines currently receiving power
+var _wall_light_powered := {}  # Vector2i -> true; wall-light overlay (shared tile) receiving power, keyed apart from any machine on the cell
 var _coffee_powered := {}  # Vector2i -> true; coffee machines (overlay on a table/bar tile) receiving power, keyed apart from the surface machine
 var _staffbot_count := 0  # staffbots aboard, set by Main before update()
 var _powered_staffbots := 0  # staffbots currently receiving power
@@ -44,6 +45,7 @@ func update() -> void:
 	_used = 0
 	_powered.clear()
 	_coffee_powered.clear()
+	_wall_light_powered.clear()
 	# Life support first: air is life-or-death, so it never loses
 	# power to a bed or a vending machine. Everything else is
 	# powered in the order it was built (machine_cells is insertion
@@ -91,6 +93,13 @@ func update() -> void:
 			_powered[c] = true
 			remaining -= cost
 			_used += cost
+	# Wall lights draw 1 each, after ordinary machines in
+	# placement order (shared-tile overlay, Matt 2026-12-27).
+	for c in _grid.wall_light_cells():
+		if _grid.wall_light_on(c) and 1 <= remaining:
+			_wall_light_powered[c] = true
+			remaining -= 1
+			_used += 1
 	for c in coffee_ordered:
 		if 1 <= remaining:
 			_coffee_powered[c] = true
@@ -135,6 +144,12 @@ func powered_staffbot_count() -> int:
 ## (they produce). A machine with no power is unusable, exactly as
 ## if switched off.
 ## True when the coffee machine on `cell` is on and powered.
+func is_wall_light_powered(cell: Vector2i) -> bool:
+	if _grid == null:
+		return true
+	return _grid.wall_light_on(cell) and _wall_light_powered.has(cell)
+
+
 func is_coffee_powered(cell: Vector2i) -> bool:
 	if _grid == null:
 		return true
@@ -178,6 +193,9 @@ func deficit() -> int:
 				demand += int(StationGrid.POWER_USE.get(_grid.get_machine(c), 0))
 	# Staffbots draw whether or not they are powered: an unpowered
 	# bot is a shortfall, like an unpowered machine.
+		for c in _grid.wall_light_cells():
+			if _grid.wall_light_on(c):
+				demand += 1
 		for c in _grid.coffee_cells():
 			if _grid.coffee_on(c) and not _grid.coffee_broken(c):
 				demand += 1

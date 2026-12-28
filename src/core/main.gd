@@ -978,10 +978,13 @@ func _update_service_lights() -> void:
 		return
 	_updating_service_lights = true
 	var seen: Dictionary = {}
+	var light_cells: Array = []
 	for anchor in _grid.machine_anchors():
+		if _grid.get_machine(anchor) == StationGrid.Machine.LAMP:
+			light_cells.append(anchor)
+	light_cells.append_array(_grid.wall_light_cells())
+	for anchor in light_cells:
 		var cell: Vector2i = anchor
-		if not StationGrid.is_light_machine(_grid.get_machine(cell)):
-			continue
 		var room := _rooms.room_at(cell)
 		if room == null or room.service_needs.is_empty():
 			_light_service_open.erase(cell)
@@ -1009,10 +1012,12 @@ func _update_service_lights() -> void:
 func _set_room_lights(room: RoomMap.Room, on: bool) -> void:
 	for anchor in _grid.machine_anchors():
 		var cell: Vector2i = anchor
-		if not StationGrid.is_light_machine(_grid.get_machine(cell)):
-			continue
-		if room.cells.has(cell):
+		if _grid.get_machine(cell) == StationGrid.Machine.LAMP and room.cells.has(cell):
 			_grid.set_machine_on(cell, on)
+	for anchor in _grid.wall_light_cells():
+		var cell: Vector2i = anchor
+		if room.cells.has(cell):
+			_grid.set_wall_light_on(cell, on)
 
 
 ## Push the light tint to every agent aboard (guests,
@@ -4678,6 +4683,10 @@ func _most_expensive_room() -> String:
 			var anchor: Vector2i = anchor_v
 			if cell_set.has(anchor):
 				value += int(StationView.MACHINE_COST.get(_grid.get_machine(anchor), 0))
+		for anchor_v in _grid.wall_light_cells():
+			var anchor: Vector2i = anchor_v
+			if cell_set.has(anchor):
+				value += int(StationView.MACHINE_COST.get(StationGrid.Machine.WALL_LIGHT, 0))
 		var border := {}
 		for c in room.cells:
 			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -5227,12 +5236,16 @@ func get_person(key: String) -> Dictionary:
 func _light_key(anchor: Vector2i) -> String:
 	return "light:%d,%d" % [anchor.x, anchor.y]
 
-func select_light(anchor: Vector2i) -> void:
-	select_person(_light_key(anchor))
+func select_light(anchor: Vector2i, wall: bool = false) -> void:
+	select_person(("walllight:%d,%d" % [anchor.x, anchor.y]) if wall else _light_key(anchor))
 
-func get_light(anchor: Vector2i) -> Dictionary:
+func get_light(anchor: Vector2i, wall: bool = false) -> Dictionary:
+	if wall:
+		if not _grid.has_wall_light(anchor):
+			return {}
+		return {"kind": "light", "name": "Wall Light", "color": _grid.wall_light_color(anchor), "intensity": _grid.wall_light_intensity(anchor), "on": _grid.wall_light_on(anchor)}
 	var machine: int = _grid.get_machine(anchor)
-	if not StationGrid.is_light_machine(machine):
+	if machine != StationGrid.Machine.LAMP:
 		return {}
 	return {
 		"kind": "light",
@@ -5242,18 +5255,26 @@ func get_light(anchor: Vector2i) -> Dictionary:
 		"on": _grid.is_machine_on(anchor),
 	}
 
-func set_light_color(anchor: Vector2i, color: Color) -> void:
-	_grid.set_light_color(anchor, color)
+func set_light_color(anchor: Vector2i, color: Color, wall: bool = false) -> void:
+	if wall:
+		_grid.set_wall_light_color(anchor, color)
+	else:
+		_grid.set_light_color(anchor, color)
 	_view.request_redraw()
 
-func set_light_intensity(anchor: Vector2i, value: float) -> void:
-	_grid.set_light_intensity(anchor, value)
+func set_light_intensity(anchor: Vector2i, value: float, wall: bool = false) -> void:
+	if wall:
+		_grid.set_wall_light_intensity(anchor, value)
+	else:
+		_grid.set_light_intensity(anchor, value)
 	_view.request_redraw()
 
-func toggle_light(anchor: Vector2i) -> void:
-	if StationGrid.is_light_machine(_grid.get_machine(anchor)):
+func toggle_light(anchor: Vector2i, wall: bool = false) -> void:
+	if wall:
+		_grid.toggle_wall_light(anchor)
+	elif _grid.get_machine(anchor) == StationGrid.Machine.LAMP:
 		_grid.toggle_machine(anchor)
-		_view.request_redraw()
+	_view.request_redraw()
 
 
 ## Fuel tank inspector seam: key "fuel:x,y" (anchor cell),
@@ -5359,7 +5380,9 @@ func _on_agent_clicked(cell: Vector2i) -> void:
 		# A light also opens its inspector (RGB + intensity),
 		# alongside the click that toggled it on or off — wall
 		# light and lamp alike.
-		if StationGrid.is_light_machine(_grid.get_machine(cell)):
+		if _view.picked_wall_light():
+			select_light(cell, true)
+		elif _grid.get_machine(cell) == StationGrid.Machine.LAMP:
 			select_light(_grid.machine_anchor(cell))
 		elif StationGrid.is_fuel_tank(_grid.get_machine(cell)):
 			# Tanks open their inspector; the pump has none

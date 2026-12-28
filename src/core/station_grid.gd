@@ -341,6 +341,7 @@ var _light_color := {}  # Vector2i -> Color; a light's glow colour, keyed by anc
 var _light_intensity := {}  # Vector2i -> float 0..1; a light's glow strength, keyed by anchor. Default 1.0.
 var _machine_anchor := {}  # Vector2i -> Vector2i anchor cell; every footprint tile of a multi-tile machine maps to its anchor, single-tile machines anchor to themselves
 var _machine_facing := {}  # Vector2i -> Facing; keyed by the machine's anchor cell. A machine placed before facings existed has no entry and reads as its default facing.
+var _wall_lights := {}  # Vector2i floor cell -> {"facing": int, "on": bool, "color": Color, "intensity": float}; WALL_LIGHT_SHARED_TILE overlay (Matt, 2026-12-27): a wall light mounts on the facing wall and does not occupy its floor tile, so another machine can share the cell (like coffee/decor overlays)
 var _blueprint_footprint := {}  # Vector2i -> Vector2i anchor cell; the non-anchor footprint tiles of a pending multi-tile blueprint, so nothing else can be ordered on them while the order waits
 
 ## Wear and mess, the two things staff exist to fix. Wear counts
@@ -530,6 +531,16 @@ func set_tile(c: Vector2i, tile: int) -> bool:
 	# A multi-tile machine goes as a whole, whichever tile is changed.
 	if tile != Tile.FLOOR and _machines.has(c):
 		remove_machine(c)
+	if tile != Tile.FLOOR:
+		_wall_lights.erase(c)
+	# Erasing/converting a mounting wall takes its wall light
+	# (and decor below) with it: the fixture renders on that
+	# wall tile, so it cannot float on a door/window/space.
+	if old_tile == Tile.WALL and tile != Tile.WALL:
+		for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var n: Vector2i = c + dir
+			if _wall_lights.has(n) and wall_light_wall_cell(n) == c:
+				_wall_lights.erase(n)
 	# Mess only lives on floor.
 	if tile != Tile.FLOOR:
 		_mess.erase(c)
@@ -695,6 +706,8 @@ func machine_anchor(c: Vector2i) -> Vector2i:
 ## facing never mattered) reads as its default facing, so old
 ## stations keep their orientation.
 func machine_facing(anchor: Vector2i) -> int:
+	if _wall_lights.has(anchor) and not _machines.has(anchor):
+		return wall_light_facing_at(anchor)
 	return int(_machine_facing.get(anchor, default_facing(get_machine(anchor))))
 
 
@@ -716,6 +729,8 @@ func machine_is_vertical(anchor: Vector2i) -> bool:
 func place_machine(c: Vector2i, machine: int, facing: int = Facing.EAST) -> bool:
 	if machine == Machine.COFFEE:
 		return place_coffee(c)
+	if machine == Machine.WALL_LIGHT:
+		return place_wall_light(c, facing)
 	for offset in machine_footprint(machine, facing):
 		var cell: Vector2i = c + offset
 		if not in_bounds(cell) or get_tile(cell) != Tile.FLOOR or _machines.has(cell) or has_blueprint(cell):
@@ -763,17 +778,22 @@ func remove_machine(c: Vector2i) -> bool:
 
 
 func is_machine_on(c: Vector2i) -> bool:
-	return _machine_on.get(machine_anchor(c), false)
+	if _machines.has(c):
+		return _machine_on.get(machine_anchor(c), false)
+	return wall_light_on(c)
 
 
 func toggle_machine(c: Vector2i) -> void:
+	if not _machines.has(c) and _wall_lights.has(c):
+		toggle_wall_light(c)
+		return
 	if _coffee.has(c):
 		_coffee[c]["on"] = not bool(_coffee[c].get("on", true))
 		machines_changed.emit([])
 		return
 	if _machines.has(c):
 		var anchor := machine_anchor(c)
-		_machine_on[anchor] = not is_machine_on(anchor)
+		_machine_on[anchor] = not bool(_machine_on.get(anchor, false))
 		# A power toggle changes nothing's solidity (a switched-off
 		# machine is still solid), so the payload is empty.
 		machines_changed.emit([])
@@ -847,18 +867,32 @@ const BARSIGN_LIGHT_COLORS: Array[Color] = [
 ]
 
 func light_color(c: Vector2i) -> Color:
+	if get_machine(c) == Machine.LAMP:
+		return _light_color.get(machine_anchor(c), LIGHT_DEFAULT_COLOR)
+	if _wall_lights.has(c):
+		return wall_light_color(c)
 	return _light_color.get(machine_anchor(c), LIGHT_DEFAULT_COLOR)
 
 func light_intensity(c: Vector2i) -> float:
+	if get_machine(c) == Machine.LAMP:
+		return float(_light_intensity.get(machine_anchor(c), LIGHT_DEFAULT_INTENSITY))
+	if _wall_lights.has(c):
+		return wall_light_intensity(c)
 	return float(_light_intensity.get(machine_anchor(c), LIGHT_DEFAULT_INTENSITY))
 
 func set_light_color(c: Vector2i, color: Color) -> void:
+	if get_machine(c) != Machine.LAMP and _wall_lights.has(c):
+		set_wall_light_color(c, color)
+		return
 	var anchor := machine_anchor(c)
 	if not is_light_machine(get_machine(anchor)):
 		return
 	_light_color[anchor] = Color(clampf(color.r, 0.0, 1.0), clampf(color.g, 0.0, 1.0), clampf(color.b, 0.0, 1.0))
 
 func set_light_intensity(c: Vector2i, value: float) -> void:
+	if get_machine(c) != Machine.LAMP and _wall_lights.has(c):
+		set_wall_light_intensity(c, value)
+		return
 	var anchor := machine_anchor(c)
 	if not is_light_machine(get_machine(anchor)):
 		return
@@ -902,6 +936,8 @@ func light_passes(c: Vector2i) -> bool:
 func light_tiles(c: Vector2i) -> Dictionary:
 	var out := {}
 	var anchor := machine_anchor(c)
+	if get_machine(anchor) != Machine.LAMP and _wall_lights.has(c):
+		return wall_light_tiles(c)
 	if not is_light_machine(get_machine(anchor)):
 		return out
 	if not is_machine_on(anchor):
@@ -997,7 +1033,9 @@ func wall_light_valid_facings(cell: Vector2i) -> Array[int]:
 	var dirs := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
 	var out: Array[int] = []
 	for i in range(4):
-		if get_tile(cell + dirs[i]) == Tile.WALL:
+		# Decor reserves its wall tile: a light rendering on
+		# that tile would overlap the poster/sign (Matt).
+		if get_tile(cell + dirs[i]) == Tile.WALL and not _decor_cells.has(cell + dirs[i]):
 			out.append(i)
 	return out
 
@@ -1175,6 +1213,12 @@ func complete_blueprint(c: Vector2i) -> bool:
 		return true
 	if machine == Machine.COFFEE:
 		return place_coffee(c)
+	if machine == Machine.WALL_LIGHT:
+		# Mounting wall may have been erased/decorated while
+		# the order waited; then it completes as a no-op.
+		if not wall_light_valid_facings(c).has(facing):
+			return false
+		return place_wall_light(c, facing)
 	if machine != Machine.NONE:
 		return place_machine(c, machine, facing)
 	return set_tile(c, int(bp["tile"]))
@@ -1330,6 +1374,128 @@ func worn_cells() -> Array:
 			out.append(c)
 	return out
 
+
+
+# --- Wall lights (shared-tile overlay, Matt, 2026-12-27) -------------
+## A wall light does not occupy its floor tile: it mounts on
+## the facing wall and renders offset into that wall tile, so
+## another machine (any footprint covering the cell) can share
+## the cell, and the light can be ordered onto a machine's
+## cell. One light per cell. The facing wall tile is reserved
+## against decor, and decor reserves it against lights.
+## Nav/claims read the coexisting machine only; the light is
+## passable and claims nothing. Power/inspector/service-hours
+## read this overlay apart from the machine (power.gd keys it
+## separately, like coffee).
+
+func has_wall_light(c: Vector2i) -> bool:
+	return _wall_lights.has(c)
+
+
+func wall_light_cells() -> Array:
+	return _wall_lights.keys()
+
+
+func wall_light_facing_at(c: Vector2i) -> int:
+	return int(_wall_lights.get(c, {}).get("facing", Facing.EAST))
+
+
+func wall_light_wall_cell(c: Vector2i) -> Vector2i:
+	var dirs := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+	return c + dirs[wall_light_facing_at(c)]
+
+
+## True when a placed wall light renders on wall tile `c`
+## (its facing neighbour), from any side.
+func wall_light_renders_on(c: Vector2i) -> bool:
+	for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var n: Vector2i = c + dir
+		if _wall_lights.has(n) and wall_light_wall_cell(n) == c:
+			return true
+	return false
+
+
+func wall_light_on(c: Vector2i) -> bool:
+	return bool(_wall_lights.get(c, {}).get("on", false))
+
+
+func wall_light_color(c: Vector2i) -> Color:
+	return _wall_lights.get(c, {}).get("color", LIGHT_DEFAULT_COLOR)
+
+
+func wall_light_intensity(c: Vector2i) -> float:
+	return float(_wall_lights.get(c, {}).get("intensity", LIGHT_DEFAULT_INTENSITY))
+
+
+func place_wall_light(c: Vector2i, facing: int) -> bool:
+	if not in_bounds(c) or get_tile(c) != Tile.FLOOR or _wall_lights.has(c):
+		return false
+	var dirs := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+	if facing < 0 or facing > 3 or _decor_cells.has(c + dirs[facing]):
+		return false
+	_wall_lights[c] = {"facing": facing, "on": true, "color": LIGHT_DEFAULT_COLOR, "intensity": LIGHT_DEFAULT_INTENSITY}
+	machines_changed.emit([c])
+	return true
+
+
+func remove_wall_light(c: Vector2i) -> bool:
+	if not _wall_lights.has(c):
+		return false
+	_wall_lights.erase(c)
+	machines_changed.emit([c])
+	return true
+
+
+func toggle_wall_light(c: Vector2i) -> void:
+	if _wall_lights.has(c):
+		_wall_lights[c]["on"] = not wall_light_on(c)
+		machines_changed.emit([])
+
+
+func set_wall_light_on(c: Vector2i, on: bool) -> void:
+	if _wall_lights.has(c) and wall_light_on(c) != on:
+		_wall_lights[c]["on"] = on
+		machines_changed.emit([])
+
+
+func set_wall_light_color(c: Vector2i, color: Color) -> void:
+	if _wall_lights.has(c):
+		_wall_lights[c]["color"] = Color(clampf(color.r, 0.0, 1.0), clampf(color.g, 0.0, 1.0), clampf(color.b, 0.0, 1.0))
+
+
+func set_wall_light_intensity(c: Vector2i, value: float) -> void:
+	if _wall_lights.has(c):
+		_wall_lights[c]["intensity"] = clampf(value, 0.0, 1.0)
+
+
+## Light tiles for the wall-light overlay at `c`, apart from
+## any lamp/machine sharing the cell.
+func wall_light_tiles(c: Vector2i) -> Dictionary:
+	var out := {}
+	if not _wall_lights.has(c) or not wall_light_on(c):
+		return out
+	var intensity := wall_light_intensity(c)
+	if intensity <= 0.0:
+		return out
+	var seen := {c: 0}
+	var frontier: Array[Vector2i] = [c]
+	var depth := 0
+	while not frontier.is_empty() and depth <= LIGHT_RANGE:
+		var next_frontier: Array[Vector2i] = []
+		for cell in frontier:
+			var d: int = seen[cell]
+			out[cell] = intensity * (1.0 - float(d) / float(LIGHT_RANGE + 1))
+			if d >= LIGHT_RANGE:
+				continue
+			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var n: Vector2i = cell + dir
+				if seen.has(n) or not in_bounds(n) or not light_passes(n):
+					continue
+				seen[n] = d + 1
+				next_frontier.append(n)
+		frontier = next_frontier
+		depth += 1
+	return out
 
 # --- Coffee machines (Matt, 2026-12-26) -------------------------------
 ## A coffee machine sits ON a table/bar tile, occupying that
@@ -1513,6 +1679,8 @@ func can_place_decor(anchor: Vector2i, width: int) -> bool:
 		if get_tile(c + Vector2i(0, 1)) != Tile.FLOOR:
 			return false
 		if _decor_cells.has(c) or has_blueprint(c):
+			return false
+		if wall_light_renders_on(c):
 			return false
 	return true
 

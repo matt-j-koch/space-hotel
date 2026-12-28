@@ -785,6 +785,7 @@ var _erasing := false  # true while right mouse button is held
 var _last_cell := Vector2i.ZERO
 var _last_mouse_pos := Vector2.ZERO  # for sampling the erase drag path (see _pick_cell)
 var _hover := Vector2i(-1, -1)
+var _picked_wall_light := false  # last _pick_cell resolved to a wall light (rendered sprite), not a machine sharing its cell
 var _shuttles: ShuttleSystem  # docked shuttles, drawn in the space outside their airlock door
 var _approaching_raiders: Array = []  # Main's approaching raider ships (same Array object, so the view sees them advance); each has a "centre" pixel position to draw at
 var _power: StationPower = null  # power system, for greying out machines that are off or unpowered
@@ -1482,8 +1483,13 @@ func _wall_light_render_rect(anchor: Vector2i, facing: int) -> Rect2:
 ## picks its raw cell: posters/bar signs render exactly on
 ## their wall tiles, so decor erase already maps 1:1 and
 ## needs no offset resolution.
+func picked_wall_light() -> bool:
+	return _picked_wall_light
+
+
 func _pick_cell(pos: Vector2) -> Vector2i:
 	var cell := Vector2i((pos / TILE_SIZE).floor())
+	_picked_wall_light = false
 	if grid == null:
 		return cell
 	var best := cell
@@ -1494,9 +1500,9 @@ func _pick_cell(pos: Vector2) -> Vector2i:
 			var c := cell + Vector2i(dx, dy)
 			var anchor := Vector2i(-1, -1)
 			var facing := -1
-			if grid.get_machine(c) == StationGrid.Machine.WALL_LIGHT:
-				anchor = grid.machine_anchor(c)
-				facing = grid.machine_facing(anchor)
+			if grid.has_wall_light(c):
+				anchor = c
+				facing = grid.wall_light_facing_at(c)
 			else:
 				var bp_anchor := grid.blueprint_anchor_for(c)
 				if bp_anchor.x >= 0:
@@ -1508,11 +1514,16 @@ func _pick_cell(pos: Vector2) -> Vector2i:
 				continue
 			seen.append(anchor)
 			var rect := _wall_light_render_rect(anchor, facing)
-			if rect.has_point(pos) or anchor == cell:
+			# Rendered sprite always picks the light; its floor
+			# cell picks it only when no machine/blueprint shares
+			# the cell (that click belongs to the machine).
+			var floor_hit: bool = anchor == cell and grid.get_machine(anchor) == StationGrid.Machine.NONE and not (grid.has_blueprint(anchor) and int(grid.blueprint_at(grid.blueprint_anchor_for(anchor)).get("machine", StationGrid.Machine.NONE)) != StationGrid.Machine.WALL_LIGHT)
+			if rect.has_point(pos) or floor_hit:
 				var dist := pos.distance_squared_to(rect.get_center())
 				if dist < best_dist:
 					best_dist = dist
 					best = anchor
+					_picked_wall_light = true
 	return best
 
 
@@ -1604,6 +1615,9 @@ func _paint_tile(cell: Vector2i, tile: int) -> void:
 	if tile != StationGrid.Tile.FLOOR and grid.get_machine(cell) != StationGrid.Machine.NONE:
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
 		grid.remove_machine(cell)
+	if tile != StationGrid.Tile.FLOOR and grid.has_wall_light(cell):
+		_refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
+		grid.remove_wall_light(cell)
 	var what := String(StationGrid.Tile.keys()[tile]).capitalize()
 	if not _try_spend(TILE_COST[tile], what):
 		return
@@ -1683,15 +1697,21 @@ func _place_machine(cell: Vector2i, machine: int) -> void:
 		if grid.place_blueprint(cell, StationGrid.Tile.FLOOR, machine, MACHINE_COST[machine], StationGrid.Facing.EAST):
 			build_note.emit("Coffee machine ordered — a staff member will build it")
 		return
-	for c in _tool_footprint_for_machine(cell, machine):
-		if not grid.in_bounds(c):
+	if machine == StationGrid.Machine.WALL_LIGHT:
+		# Shared tile: a machine on the cell is fine; another
+		# light or a pending order is not.
+		if grid.get_tile(cell) != StationGrid.Tile.FLOOR or grid.has_wall_light(cell) or grid.has_blueprint(cell):
 			return
-		if grid.get_tile(c) != StationGrid.Tile.FLOOR:
-			return
-		if grid.get_machine(c) != StationGrid.Machine.NONE:
-			return
-		if grid.has_blueprint(c):
-			return
+	else:
+		for c in _tool_footprint_for_machine(cell, machine):
+			if not grid.in_bounds(c):
+				return
+			if grid.get_tile(c) != StationGrid.Tile.FLOOR:
+				return
+			if grid.get_machine(c) != StationGrid.Machine.NONE:
+				return
+			if grid.has_blueprint(c):
+				return
 	if machine == StationGrid.Machine.TELESCOPE and not _telescope_has_window(cell):
 		build_note.emit("A telescope needs a window nearby (next to one, or one tile away with clear floor between)")
 		return
@@ -1706,7 +1726,7 @@ func _place_machine(cell: Vector2i, machine: int) -> void:
 		# adjacent wall), so the sprite always shows it mounted on
 		# a real wall.
 		if not grid.wall_light_has_wall(cell):
-			build_note.emit("A wall light needs a wall next to it")
+			build_note.emit("A wall light needs a wall next to it (decor reserves its wall tile)")
 			return
 		facing = grid.wall_light_facing(cell, _tool_facing)
 	var what := String(StationGrid.Machine.keys()[machine]).capitalize()
@@ -1851,8 +1871,14 @@ func _place_vent(cell: Vector2i) -> void:
 ## calls it from the inspector path: a left click with no tool
 ## selected toggles here only when no agent is on the cell.
 func try_toggle(cell: Vector2i) -> bool:
+	if _picked_wall_light and grid.has_wall_light(cell):
+		grid.toggle_wall_light(cell)
+		return true
 	if grid.get_machine(cell) != StationGrid.Machine.NONE:
 		grid.toggle_machine(cell)
+		return true
+	if grid.has_wall_light(cell):
+		grid.toggle_wall_light(cell)
 		return true
 	if grid.get_tile(cell) == StationGrid.Tile.DOOR or grid.get_tile(cell) == StationGrid.Tile.STAFF_DOOR or grid.get_tile(cell) == StationGrid.Tile.VENT:
 		# A broken door cannot be toggled: it is a staff repair
@@ -1885,6 +1911,13 @@ func try_toggle(cell: Vector2i) -> bool:
 func _erase(cell: Vector2i) -> void:
 	if not grid.in_bounds(cell):
 		return
+	# Rendered-sprite erase peels the light before a machine
+	# or order sharing its cell; floor-cell erase peels the
+	# machine/order first, light next (below).
+	if _picked_wall_light and grid.has_wall_light(cell):
+		_refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
+		grid.remove_wall_light(cell)
+		return
 	if grid.has_blueprint(cell):
 		# Erasing any tile of a pending multi-tile order cancels
 		# the whole order, through its anchor, and refunds the
@@ -1903,6 +1936,9 @@ func _erase(cell: Vector2i) -> void:
 	elif grid.get_machine(cell) != StationGrid.Machine.NONE:
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
 		grid.remove_machine(cell)
+	elif grid.has_wall_light(cell):
+		_refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
+		grid.remove_wall_light(cell)
 	else:
 		var tile := grid.get_tile(cell)
 		if tile == StationGrid.Tile.VENT:
@@ -2270,6 +2306,7 @@ func _draw() -> void:
 	var lights := _collect_lights()
 	_draw_lights(lights)
 	_draw_machines(self)
+	_draw_wall_lights(self)
 	_draw_coffee_machines(self)
 	_draw_blueprints(self)
 	_draw_mess(self)
@@ -2389,7 +2426,9 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			return grid.can_place_decor(anchor, 2)
 		Tool.COFFEE:
 			return grid.in_bounds(anchor) and StationGrid.is_coffee_surface(grid.get_machine(anchor)) and not grid.has_coffee(anchor) and not grid.has_blueprint(anchor)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN:
+		Tool.WALL_LIGHT:
+			return grid.in_bounds(anchor) and grid.get_tile(anchor) == StationGrid.Tile.FLOOR and not grid.has_wall_light(anchor) and not grid.has_blueprint(anchor) and grid.wall_light_has_wall(anchor)
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN:
 			# A machine goes on free floor. Multi-tile fixtures
 			# check every footprint tile, so a sabacc table
 			# overlapping a wall or a machine shows red.
@@ -2635,6 +2674,7 @@ func _draw_layer(canvas: CanvasItem, mode: int) -> void:
 				canvas.draw_texture_rect(_lightmap_texture, rect, false)
 		LayerMode.MACHINES:
 			_draw_machines(canvas)
+			_draw_wall_lights(canvas)
 			_draw_coffee_machines(canvas)
 			_draw_blueprints(canvas)
 			_draw_mess(canvas)
@@ -2751,6 +2791,9 @@ func _sync_light_set(affected: Dictionary) -> void:
 		var a: Vector2i = anchor
 		if _is_light_source(a):
 			present[a] = true
+	for anchor in grid.wall_light_cells():
+		var a: Vector2i = anchor
+		present[a + WALL_SOURCE_OFFSET] = true
 	for anchor in _light_cache.keys():
 		var a: Vector2i = anchor
 		if not present.has(a):
@@ -2781,12 +2824,27 @@ func _sync_light_states(affected: Dictionary) -> void:
 ## screen, and a sign is free decor with no power or toggle —
 ## always on while placed. The event light override likewise
 ## recolours fixtures only; neon keeps its lettering colour.
+const WALL_SOURCE_OFFSET := Vector2i(1000, 0)  # cache key apart from a lamp/emissive sharing the cell
+
+
+func _is_wall_source(anchor: Vector2i) -> bool:
+	return anchor.x >= WALL_SOURCE_OFFSET.x
+
+
+func _source_cell(anchor: Vector2i) -> Vector2i:
+	return anchor - WALL_SOURCE_OFFSET if _is_wall_source(anchor) else anchor
+
+
 func _is_light_source(anchor: Vector2i) -> bool:
+	if _is_wall_source(anchor):
+		return grid.has_wall_light(_source_cell(anchor))
 	var machine := grid.get_machine(anchor)
-	return StationGrid.is_light_machine(machine) or StationGrid.is_emissive_machine(machine) or grid.is_barsign(anchor)
+	return machine == StationGrid.Machine.LAMP or StationGrid.is_emissive_machine(machine) or grid.is_barsign(anchor)
 
 
 func _source_colour(anchor: Vector2i) -> Color:
+	if _is_wall_source(anchor):
+		return effective_light_color(_source_cell(anchor))
 	if grid.is_barsign(anchor):
 		return grid.barsign_light_color(anchor)
 	var machine := grid.get_machine(anchor)
@@ -2796,6 +2854,8 @@ func _source_colour(anchor: Vector2i) -> Color:
 
 
 func _source_intensity(anchor: Vector2i) -> float:
+	if _is_wall_source(anchor):
+		return grid.wall_light_intensity(_source_cell(anchor))
 	if grid.is_barsign(anchor):
 		return StationGrid.BARSIGN_LIGHT_INTENSITY
 	if StationGrid.is_emissive_machine(grid.get_machine(anchor)):
@@ -2807,15 +2867,19 @@ func _source_intensity(anchor: Vector2i) -> float:
 ## of the three (no switch, no power draw, never wears), so
 ## it reads on/powered/whole for as long as it is placed.
 func _source_on(anchor: Vector2i) -> bool:
+	if _is_wall_source(anchor):
+		return grid.wall_light_on(_source_cell(anchor))
 	return grid.is_barsign(anchor) or grid.is_machine_on(anchor)
 
 
 func _source_powered(anchor: Vector2i) -> bool:
+	if _is_wall_source(anchor):
+		return _power == null or _power.is_wall_light_powered(_source_cell(anchor))
 	return grid.is_barsign(anchor) or _power == null or _power.is_powered(anchor)
 
 
 func _source_worn(anchor: Vector2i) -> bool:
-	return not grid.is_barsign(anchor) and grid.is_worn(anchor)
+	return not _is_wall_source(anchor) and not grid.is_barsign(anchor) and grid.is_worn(anchor)
 
 
 func _light_state_changed(anchor: Vector2i) -> bool:
@@ -2855,7 +2919,9 @@ func _recompute_light(anchor: Vector2i, affected: Dictionary) -> void:
 	# (producers are powered while on), so gate worn explicitly
 	# to match the off sprite it now draws.
 	if on and powered and not _source_worn(anchor):
-		if grid.is_barsign(anchor):
+		if _is_wall_source(anchor):
+			lit = grid.wall_light_tiles(_source_cell(anchor))
+		elif grid.is_barsign(anchor):
 			lit = grid.barsign_light_tiles(anchor)
 		elif StationGrid.is_emissive_machine(grid.get_machine(anchor)):
 			lit = grid.emission_tiles(anchor)
@@ -3012,7 +3078,10 @@ func _collect_lights() -> Dictionary:
 	var brightness: Dictionary = {}
 	var colour_sum: Dictionary = {}
 	var weight_sum: Dictionary = {}
-	for anchor in grid.machine_anchors() + grid.decor_anchors():
+	var collect_anchors: Array = grid.machine_anchors() + grid.decor_anchors()
+	for wc in grid.wall_light_cells():
+		collect_anchors.append(wc + WALL_SOURCE_OFFSET)
+	for anchor in collect_anchors:
 		if not _is_light_source(anchor):
 			continue
 		if not _source_on(anchor):
@@ -3022,7 +3091,9 @@ func _collect_lights() -> Dictionary:
 		if _source_worn(anchor):
 			continue
 		var lit: Dictionary
-		if grid.is_barsign(anchor):
+		if _is_wall_source(anchor):
+			lit = grid.wall_light_tiles(_source_cell(anchor))
+		elif grid.is_barsign(anchor):
 			lit = grid.barsign_light_tiles(anchor)
 		elif StationGrid.is_emissive_machine(grid.get_machine(anchor)):
 			lit = grid.emission_tiles(anchor)
@@ -3185,7 +3256,7 @@ func _fixture_brightness_cached(cell: Vector2i) -> float:
 	var anchors: Array = _cell_lights.get(cell, [])
 	for anchor in anchors:
 		var a: Vector2i = anchor
-		if not StationGrid.is_light_machine(grid.get_machine(a)):
+		if not _is_wall_source(a) and grid.get_machine(a) != StationGrid.Machine.LAMP:
 			continue
 		var entry: Dictionary = _light_cache[a]
 		var lit: Dictionary = entry["lit"]
@@ -3428,6 +3499,24 @@ func _draw_machines(canvas: CanvasItem) -> void:
 			canvas.draw_rect(r2, Color("bf616a"), false, 2.0)
 			if is_anchor:
 				canvas.draw_string(font, r2.position + Vector2(22, 15), "!", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("bf616a"))
+
+
+## Wall lights overlay their floor cell (shared tile, Matt
+## 2026-12-27): drawn after machines so the fixture reads on
+## the wall face over any machine sharing the cell.
+func _draw_wall_lights(canvas: CanvasItem) -> void:
+	for c in grid.wall_light_cells():
+		var cell: Vector2i = c
+		var on: bool = grid.wall_light_on(cell) and (_power == null or _power.is_wall_light_powered(cell))
+		var modulate := Color.WHITE
+		if not grid.wall_light_on(cell):
+			modulate = MACHINE_OFF_COLOR
+		elif _power != null and not _power.is_wall_light_powered(cell):
+			modulate = Color.WHITE.darkened(0.55)
+		else:
+			modulate = light_sprite_tint(effective_light_color(cell))
+		var r := Rect2(Vector2(cell) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+		_draw_machine_art(canvas, StationGrid.Machine.WALL_LIGHT, grid.wall_light_facing_at(cell), r, modulate, on, cell)
 
 
 ## Coffee machines overlay their table/bar tile (Matt,

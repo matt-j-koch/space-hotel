@@ -28,7 +28,8 @@ extends CanvasLayer
 
 var _main: Node = null
 var _person_key: String = ""  # get_people() key of the agent this copy shows, or "light:x,y" for a light
-var _light_anchor := Vector2i(-1, -1)  # light cell when this copy inspects a light, else (-1,-1)
+var _light_anchor := Vector2i(-1, -1)
+var _light_is_wall := false  # wall-light overlay vs lamp sharing the cell  # light cell when this copy inspects a light, else (-1,-1)
 var _fuel_anchor := Vector2i(-1, -1)  # tank anchor when this copy inspects a fuel tank, else (-1,-1)
 var _fuel_qty := 10  # trader-shop fuel quantity the +/- buttons adjust
 var _tab := "overview"  # this copy's tab: "overview" | "social" | "third" (Satisfaction/Work/Shop by kind)
@@ -39,8 +40,9 @@ var _drag_offset := Vector2.ZERO  # panel position minus the mouse position at d
 func bind(main: Node, key: String, cascade_index: int) -> void:
 	_main = main
 	_person_key = key
-	if key.begins_with("light:"):
-		var parts: PackedStringArray = key.trim_prefix("light:").split(",")
+	if key.begins_with("walllight:") or key.begins_with("light:"):
+		_light_is_wall = key.begins_with("walllight:")
+		var parts: PackedStringArray = key.trim_prefix("walllight:").trim_prefix("light:").split(",")
 		if parts.size() == 2:
 			_light_anchor = Vector2i(int(parts[0]), int(parts[1]))
 	if key.begins_with("fuel:"):
@@ -484,7 +486,7 @@ func _build_light() -> void:
 
 func _on_light_toggle() -> void:
 	if _main != null:
-		_main.toggle_light(_light_anchor)
+		_main.toggle_light(_light_anchor, _light_is_wall)
 	refresh()
 
 
@@ -494,14 +496,14 @@ func _on_light_color_changed(_value: float) -> void:
 	var r: float = (_insp["light_R"] as HSlider).value / 100.0
 	var g: float = (_insp["light_G"] as HSlider).value / 100.0
 	var b: float = (_insp["light_B"] as HSlider).value / 100.0
-	_main.set_light_color(_light_anchor, Color(r, g, b))
+	_main.set_light_color(_light_anchor, Color(r, g, b), _light_is_wall)
 	refresh()
 
 
 func _on_light_intensity_changed(_value: float) -> void:
 	if _main == null:
 		return
-	_main.set_light_intensity(_light_anchor, (_insp["light_intensity"] as HSlider).value / 100.0)
+	_main.set_light_intensity(_light_anchor, (_insp["light_intensity"] as HSlider).value / 100.0, _light_is_wall)
 	refresh()
 
 
@@ -733,7 +735,7 @@ func _hide_light() -> void:
 ## (the handlers write back to Main, which would loop).
 func _refresh_light() -> void:
 	_hide_fuel_machine()
-	var d: Dictionary = _main.get_light(_light_anchor)
+	var d: Dictionary = _main.get_light(_light_anchor, _light_is_wall)
 	if d.is_empty():
 		# The light was erased: close this inspector.
 		_main.deselect_person(_person_key)

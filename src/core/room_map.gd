@@ -1700,6 +1700,12 @@ func _machine_counts(room: Room) -> Dictionary:
 	# Coffee machines overlay a table/bar tile, so they are not in
 	# the anchor scan above; count them here (category-neutral:
 	# absent from CATEGORY/NEED maps, never breaks a label).
+	# Wall lights overlay a floor cell another machine may
+	# share; count them here (tier slots naming a wall light
+	# still see it, categories never read it).
+	for c in room.cells:
+		if _grid.has_wall_light(c):
+			counts[StationGrid.Machine.WALL_LIGHT] = int(counts.get(StationGrid.Machine.WALL_LIGHT, 0)) + 1
 	for c in room.cells:
 		if _grid.has_coffee(c):
 			counts[StationGrid.Machine.COFFEE] = int(counts.get(StationGrid.Machine.COFFEE, 0)) + 1
