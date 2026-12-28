@@ -1474,9 +1474,9 @@ func _wall_light_render_rect(anchor: Vector2i, facing: int) -> Rect2:
 ## into the wall face, so a click on the rendered sprite — up
 ## to 20px into the wall tile — must act on the light's floor
 ## cell, not the wall under the sprite (Matt, 2026-12-27).
-## The light's own cell also still hits (the union of cell and
-## rendered rect), so clicking the floor it stands on keeps
-## working. Placed lights and wall-light blueprint ghosts
+## Sprite-only (Matt, same day): the floor cell never hits
+## the light — that click belongs to a machine sharing the
+## cell, or the room. Placed lights and wall-light blueprint ghosts
 ## (drawn offset the same way) both resolve. When rects
 ## overlap — corner lights, or a sprite over a neighbour's
 ## cell — the nearest rendered centre wins. Everything else
@@ -1514,11 +1514,9 @@ func _pick_cell(pos: Vector2) -> Vector2i:
 				continue
 			seen.append(anchor)
 			var rect := _wall_light_render_rect(anchor, facing)
-			# Rendered sprite always picks the light; its floor
-			# cell picks it only when no machine/blueprint shares
-			# the cell (that click belongs to the machine).
-			var floor_hit: bool = anchor == cell and grid.get_machine(anchor) == StationGrid.Machine.NONE and not (grid.has_blueprint(anchor) and int(grid.blueprint_at(grid.blueprint_anchor_for(anchor)).get("machine", StationGrid.Machine.NONE)) != StationGrid.Machine.WALL_LIGHT)
-			if rect.has_point(pos) or floor_hit:
+			# Sprite-only pick (WALL_LIGHT_SPRITE_ONLY_PICK):
+			# only the rendered rect hits, never the floor cell.
+			if rect.has_point(pos):
 				var dist := pos.distance_squared_to(rect.get_center())
 				if dist < best_dist:
 					best_dist = dist
@@ -1877,9 +1875,6 @@ func try_toggle(cell: Vector2i) -> bool:
 	if grid.get_machine(cell) != StationGrid.Machine.NONE:
 		grid.toggle_machine(cell)
 		return true
-	if grid.has_wall_light(cell):
-		grid.toggle_wall_light(cell)
-		return true
 	if grid.get_tile(cell) == StationGrid.Tile.DOOR or grid.get_tile(cell) == StationGrid.Tile.STAFF_DOOR or grid.get_tile(cell) == StationGrid.Tile.VENT:
 		# A broken door cannot be toggled: it is a staff repair
 		# job now, not a click. Clicking it just says so.
@@ -1912,13 +1907,17 @@ func _erase(cell: Vector2i) -> void:
 	if not grid.in_bounds(cell):
 		return
 	# Rendered-sprite erase peels the light before a machine
-	# or order sharing its cell; floor-cell erase peels the
-	# machine/order first, light next (below).
+	# or order sharing its cell. Floor-cell erase never hits
+	# the light (sprite-only): it peels machine/order/tile,
+	# and stops at a bare light rather than destroying it
+	# silently with the floor under it.
 	if _picked_wall_light and grid.has_wall_light(cell):
 		_refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
 		grid.remove_wall_light(cell)
 		return
 	if grid.has_blueprint(cell):
+		if not _picked_wall_light and int(grid.blueprint_at(grid.blueprint_anchor_for(cell)).get("machine", StationGrid.Machine.NONE)) == StationGrid.Machine.WALL_LIGHT:
+			return  # ghost is sprite-only too: floor erase leaves the order
 		# Erasing any tile of a pending multi-tile order cancels
 		# the whole order, through its anchor, and refunds the
 		# full cost.
@@ -1937,8 +1936,7 @@ func _erase(cell: Vector2i) -> void:
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
 		grid.remove_machine(cell)
 	elif grid.has_wall_light(cell):
-		_refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
-		grid.remove_wall_light(cell)
+		return  # bare light: sprite-erase it first, floor stays
 	else:
 		var tile := grid.get_tile(cell)
 		if tile == StationGrid.Tile.VENT:
