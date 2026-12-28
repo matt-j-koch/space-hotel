@@ -20,7 +20,7 @@ signal overlay_changed(mode: int)
 
 const TILE_SIZE := 32
 
-enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
+enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
 
 ## Build prices, in credits. Starting credits (150, see main.gd) are
 ## set so the first fixtures fit: the starter station already has
@@ -464,7 +464,20 @@ const PLATED_WALL_TEXTURE: Texture2D = preload("res://assets/structures/plated_w
 ## The window's own sprite (window.png, 32x32, from the sheet's
 ## Structure Sprites tab, res://assets/structures/). Drawn over the
 ## wall texture, the same way a vent draws over the wall.
+## window.png is now the 256x192 47-state sheet in WALL47_MASKS
+## order (Matt, 2026-12-27), drawn full-tile like a wall so
+## windows connect texture-wise to walls and doors.
+## reinforced_window.png sits beside it, unused for now.
 const WINDOW_TEXTURE: Texture2D = preload("res://assets/structures/window.png")
+## Wall decor (Matt, 2026-12-27): 23 posters (32x32) and 4 bar
+## signs (64x32, animated strips when wider than 64px — frame
+## count derived from width, like the vent) in assets/decor/.
+## South face of a wall only. Free and unlocked from the start
+## for placement testing; selecting the tool picks a random
+## variant, rotate walks them in order.
+const POSTER_TEXTURES: Array = [preload("res://assets/decor/poster1.png"), preload("res://assets/decor/poster2.png"), preload("res://assets/decor/poster3.png"), preload("res://assets/decor/poster4.png"), preload("res://assets/decor/poster5.png"), preload("res://assets/decor/poster6.png"), preload("res://assets/decor/poster7.png"), preload("res://assets/decor/poster8.png"), preload("res://assets/decor/poster9.png"), preload("res://assets/decor/poster10.png"), preload("res://assets/decor/poster11.png"), preload("res://assets/decor/poster12.png"), preload("res://assets/decor/poster13.png"), preload("res://assets/decor/poster14.png"), preload("res://assets/decor/poster15.png"), preload("res://assets/decor/poster16.png"), preload("res://assets/decor/poster17.png"), preload("res://assets/decor/poster18.png"), preload("res://assets/decor/poster19.png"), preload("res://assets/decor/poster20.png"), preload("res://assets/decor/poster21.png"), preload("res://assets/decor/poster22.png"), preload("res://assets/decor/poster23.png")]
+const BARSIGN_TEXTURES: Array = [preload("res://assets/decor/barsign1.png"), preload("res://assets/decor/barsign2.png"), preload("res://assets/decor/barsign3.png"), preload("res://assets/decor/barsign4.png")]
+const BARSIGN_FPS := 6.0
 ## Door sprites: one 32x32 PNG per door type and state, in
 ## res://assets/structures/. A closed door draws its closed
 ## sprite; an open door draws the floor underneath and then its
@@ -525,7 +538,11 @@ static func tool_menu_icon(tool: int) -> Texture2D:
 		Tool.STAFF_DOOR:
 			return STAFF_DOOR_CLOSED_TEXTURE
 		Tool.WINDOW:
-			return WINDOW_TEXTURE
+			return _atlas_cell(WINDOW_TEXTURE, WALL47_MASKS.find(12))
+		Tool.POSTER:
+			return POSTER_TEXTURES[0]
+		Tool.BARSIGN:
+			return _atlas_region(BARSIGN_TEXTURES[0], Rect2(0, 0, 64, TILE_SIZE))
 		Tool.VENT:
 			return VENT_CLOSED_TEXTURE
 	if TOOL_FLOOR_VARIANT.has(tool):
@@ -750,6 +767,8 @@ var _selected_room_cell := Vector2i(-1, -1)
 ## from the anchor. [X] cycles it; changing tool resets it to the
 ## tool's default facing.
 var _tool_facing: int = StationGrid.Facing.EAST
+var _poster_variant := 0  # index into POSTER_TEXTURES; randomised on tool select, rotate steps it
+var _barsign_variant := 0  # index into BARSIGN_TEXTURES, same rule
 ## Licence locks, pushed by Main (see _push_machine_locks):
 ## Machine -> bool (true = unlocked). A machine absent from the
 ## dict was never gated and is always unlocked.
@@ -1097,6 +1116,14 @@ func _rebuild_anim_cells() -> void:
 			_anim_cells.append([c, _vent_open_frames(), VENT_OPEN_FPS])
 		elif grid.get_tile(c) == StationGrid.Tile.WALL and grid.is_wall_broken(c):
 			_anim_cells.append([c, BROKEN_WALL_FRAMES, BROKEN_WALL_FPS])
+	for anchor_v in grid.decor_anchors():
+		var anchor2: Vector2i = anchor_v
+		var entry2: Dictionary = grid.decor_at(anchor2)
+		if int(entry2.get("kind", 0)) == StationGrid.Decor.BARSIGN:
+			var tex3: Texture2D = BARSIGN_TEXTURES[int(entry2.get("variant", 0)) % BARSIGN_TEXTURES.size()]
+			var frames2 := maxi(1, int(tex3.get_width()) / 64)
+			if frames2 > 1:
+				_anim_cells.append([anchor2, frames2, BARSIGN_FPS])
 	for c_v in grid.blueprint_cells():
 		var c: Vector2i = c_v
 		var bp: Dictionary = grid.blueprint_at(c)
@@ -1122,6 +1149,8 @@ func _strip_ticks_now() -> Dictionary:
 		var entry: Array = entry_v
 		var fps: float = float(entry[2])
 		out[fps] = int(_anim_time * fps)
+	if tool == Tool.BARSIGN:
+		out[BARSIGN_FPS] = int(_anim_time * BARSIGN_FPS)
 	if TOOL_FIXTURE.has(tool) and grid != null and grid.in_bounds(_hover):
 		var machine: int = TOOL_FIXTURE[tool]
 		if MACHINE_STRIP_TEXTURES.has(machine):
@@ -1244,6 +1273,12 @@ func set_tool(new_tool: int) -> void:
 	# StationGrid.default_facing). A non-machine tool has no
 	# fixture and just resets to EAST.
 	_tool_facing = StationGrid.Facing.EAST
+	# Decor: a random variant when the tool is first selected
+	# (Matt, 2026-12-27); rotate then walks them in order.
+	if new_tool == Tool.POSTER:
+		_poster_variant = randi() % POSTER_TEXTURES.size()
+	elif new_tool == Tool.BARSIGN:
+		_barsign_variant = randi() % BARSIGN_TEXTURES.size()
 	if TOOL_FIXTURE.has(new_tool):
 		_tool_facing = StationGrid.default_facing(TOOL_FIXTURE[new_tool])
 	tool_changed.emit(tool)
@@ -1271,6 +1306,10 @@ func tool_name() -> String:
 	if tool == Tool.NONE:
 		return "No tool"
 	var n := String(Tool.keys()[tool]).capitalize()
+	if tool == Tool.POSTER:
+		n += " %d/%d" % [_poster_variant + 1, POSTER_TEXTURES.size()]
+	elif tool == Tool.BARSIGN:
+		n += " %d/%d" % [_barsign_variant + 1, BARSIGN_TEXTURES.size()]
 	if TOOL_FIXTURE.has(tool) and StationGrid.is_rotatable(TOOL_FIXTURE[tool]):
 		var facing_name := "vertical" if _tool_facing == StationGrid.Facing.NORTH or _tool_facing == StationGrid.Facing.SOUTH else "horizontal"
 		n += " (%s)" % facing_name
@@ -1315,7 +1354,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			# cycles for any machine tool — a 1x1 machine with
 			# per-facing art (a chair) shows its direction in
 			# the preview — and resets when the tool changes.
-			if tool == Tool.WALL_LIGHT and grid != null:
+			if tool == Tool.POSTER or tool == Tool.BARSIGN:
+				# Rotate walks decor variants in order (the
+				# facing never changes: south face only).
+				if tool == Tool.POSTER:
+					_poster_variant = (_poster_variant + 1) % POSTER_TEXTURES.size()
+					build_note.emit("Poster %d/%d" % [_poster_variant + 1, POSTER_TEXTURES.size()])
+				else:
+					_barsign_variant = (_barsign_variant + 1) % BARSIGN_TEXTURES.size()
+					build_note.emit("Bar sign %d/%d" % [_barsign_variant + 1, BARSIGN_TEXTURES.size()])
+			elif tool == Tool.WALL_LIGHT and grid != null:
 				# Rotate cycles only walls the hovered cell can
 				# mount on; with none, plain cycle (placement
 				# stays invalid until a wall is adjacent).
@@ -1424,6 +1472,10 @@ func _apply(cell: Vector2i, is_press: bool) -> void:
 				_paint_floor_variant(cell, variant)
 		Tool.POLISHED_WALL:
 			_paint_polished_wall(cell)
+		Tool.POSTER:
+			grid.place_decor(cell, StationGrid.Decor.POSTER, _poster_variant, 1)
+		Tool.BARSIGN:
+			grid.place_decor(cell, StationGrid.Decor.BARSIGN, _barsign_variant, 2)
 		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE:
 			_place_machine(cell, TOOL_FIXTURE[tool])
 
@@ -1764,7 +1816,9 @@ func _erase(cell: Vector2i) -> void:
 			_give_refund.call(cost)
 		grid.remove_blueprint(anchor)
 		return
-	if grid.has_coffee(cell):
+	if grid.has_decor(cell):
+		grid.remove_decor(cell)  # free decor peels before the wall under it
+	elif grid.has_coffee(cell):
 		_refund_amount(MACHINE_COST[StationGrid.Machine.COFFEE])
 		grid.remove_coffee(cell)
 	elif grid.get_machine(cell) != StationGrid.Machine.NONE:
@@ -1785,15 +1839,14 @@ func _erase(cell: Vector2i) -> void:
 
 # --- Drawing -------------------------------------------------------------
 
-## A tile that is part of the wall run for rendering: a WALL, or
-## a VENT. A vent replaces a wall tile and draws the wall texture
-## underneath its sprite (see _draw), so the run is continuous
-## through it — a wall next to a vent connects to the vent, and
-## the vent's own mask reads its wall neighbours. Windows and
-## doors are not wall-like: a wall ends at a door frame and shows
-## its border there.
+## A tile that is part of the wall run for rendering: WALL, VENT,
+## WINDOW, DOOR and STAFF_DOOR (Matt, 2026-12-27: walls and
+## windows connect texture-wise, and both connect to doors).
+## The mask only picks each tile's own sheet state — a door
+## still draws its door sprite, a window its window state — so
+## the run reads continuous through all of them with no seam.
 func _is_wall_like(t: int) -> bool:
-	return t == StationGrid.Tile.WALL or t == StationGrid.Tile.VENT
+	return t == StationGrid.Tile.WALL or t == StationGrid.Tile.VENT or t == StationGrid.Tile.WINDOW or t == StationGrid.Tile.DOOR or t == StationGrid.Tile.STAFF_DOOR
 
 
 ## Full-tile 47-state mask for a wall cell, in goon bit order
@@ -2067,6 +2120,8 @@ func _draw() -> void:
 		# Matt 2026-12-16).
 		if t == StationGrid.Tile.VENT:
 			base_color = POLISHED_WALL_COLOR if grid.get_wall_variant(c) == StationGrid.WallVariant.POLISHED else TILE_COLORS[StationGrid.Tile.WALL]
+		if t == StationGrid.Tile.WINDOW:
+			base_color = SPACE_COLOR  # glass alpha reads as space behind it
 		draw_rect(r, base_color)
 		if t == StationGrid.Tile.FLOOR:
 			# A floor variant is a retexture: the variant sprite
@@ -2105,9 +2160,11 @@ func _draw() -> void:
 		elif t == StationGrid.Tile.WALL and grid.is_wall_broken(c):
 			_draw_broken_wall(c, r)
 		elif t == StationGrid.Tile.WINDOW:
-			_draw_window_marker(r)
+			_draw_wall_texture(WINDOW_TEXTURE, c, r)
 		elif t == StationGrid.Tile.VENT:
 			_draw_vent_marker(r, grid.is_door_open(c), c)
+
+	_draw_decor(self)
 
 	# Light glow on the floor, then machines, then darkness
 	# over both (phase 3 step 5): an unlit tile is dark, a
@@ -2164,6 +2221,8 @@ func _tool_footprint(anchor: Vector2i) -> Array[Vector2i]:
 	# Walls are one tile; their faded sheet-state preview is
 	# drawn in _draw_placement_preview, not here — this is a
 	# pure query (also called from _tool_can_place).
+	if tool == Tool.BARSIGN:
+		return [anchor, anchor + Vector2i(1, 0)]
 	if TOOL_FIXTURE.has(tool):
 		var machine: int = TOOL_FIXTURE[tool]
 		return _tool_footprint_for_machine(anchor, machine)
@@ -2245,6 +2304,10 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			if grid.has_blueprint(anchor):
 				return false
 			return grid.get_wall_variant(anchor) != StationGrid.WallVariant.POLISHED
+		Tool.POSTER:
+			return grid.can_place_decor(anchor, 1)
+		Tool.BARSIGN:
+			return grid.can_place_decor(anchor, 2)
 		Tool.COFFEE:
 			return grid.in_bounds(anchor) and StationGrid.is_coffee_surface(grid.get_machine(anchor)) and not grid.has_coffee(anchor) and not grid.has_blueprint(anchor)
 		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN:
@@ -2306,7 +2369,13 @@ func _draw_placement_preview(canvas: CanvasItem) -> void:
 	# sprite is faded like a blueprint ghost, so the green/red
 	# validity tint still reads through it. Machines with no art
 	# keep the coloured rect only.
-	if tool == Tool.WALL or tool == Tool.POLISHED_WALL:
+	if tool == Tool.POSTER or tool == Tool.BARSIGN:
+		_draw_decor_sprite(canvas, _hover, StationGrid.Decor.POSTER if tool == Tool.POSTER else StationGrid.Decor.BARSIGN, _poster_variant if tool == Tool.POSTER else _barsign_variant, Color(1, 1, 1, 0.35))
+	elif tool == Tool.WINDOW:
+		var wr2 := Rect2(Vector2(_hover) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+		var extra2: Array[Vector2i] = [_hover]
+		_draw_wall_texture(WINDOW_TEXTURE, _hover, wr2, Color(1, 1, 1, 0.35), extra2, canvas)
+	elif tool == Tool.WALL or tool == Tool.POLISHED_WALL:
 		# A wall preview: the sheet state this cell will take,
 		# faded under the validity tint, connecting to the placed
 		# run around it.
@@ -2382,11 +2451,27 @@ func _draw_broken_door_marker(r: Rect2) -> void:
 	draw_string(font, r.position + Vector2(11, 22), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("bf616a"))
 
 
-## A window draws its own sprite (window.png, 32x32) over the
-## wall texture underneath, at full size. The old pale-blue rect
-## with a dark cross frame is gone.
-func _draw_window_marker(r: Rect2) -> void:
-	draw_texture_rect(WINDOW_TEXTURE, r, false)
+## Wall decor over the wall run (Matt, 2026-12-27): posters
+## 32x32 on one wall tile, bar signs 64x32 across two, both on
+## the south face. Drawn after the tiles, before machines.
+func _draw_decor(canvas: CanvasItem) -> void:
+	for anchor_v in grid.decor_anchors():
+		var anchor: Vector2i = anchor_v
+		var entry: Dictionary = grid.decor_at(anchor)
+		_draw_decor_sprite(canvas, anchor, int(entry.get("kind", 0)), int(entry.get("variant", 0)), Color.WHITE)
+
+
+func _draw_decor_sprite(canvas: CanvasItem, anchor: Vector2i, kind: int, variant: int, modulate: Color) -> void:
+	var origin := Vector2(anchor) * TILE_SIZE
+	if kind == StationGrid.Decor.POSTER:
+		var tex: Texture2D = POSTER_TEXTURES[variant % POSTER_TEXTURES.size()]
+		canvas.draw_texture_rect(tex, Rect2(origin, Vector2(TILE_SIZE, TILE_SIZE)), false, modulate)
+	elif kind == StationGrid.Decor.BARSIGN:
+		var tex2: Texture2D = BARSIGN_TEXTURES[variant % BARSIGN_TEXTURES.size()]
+		var frames := maxi(1, int(tex2.get_width()) / 64)
+		var frame := _anim_frame(anchor, frames, BARSIGN_FPS)
+		var src := Rect2(Vector2(frame * 64, 0), Vector2(64, TILE_SIZE))
+		canvas.draw_texture_rect_region(tex2, Rect2(origin, Vector2(64, TILE_SIZE)), src, modulate)
 
 
 func _draw_vent_marker(r: Rect2, open: bool, cell: Vector2i) -> void:

@@ -417,6 +417,17 @@ var _coffee := {}  # Vector2i -> {"uses": int, "refills": int, "broken": bool, "
 ## surface mess (plate/drink) on a table/bar anchor, which blocks
 ## that surface's reuse until cleaned.
 enum MessKind { FLOOR, PLATE, DRINK, COFFEE }
+## Wall decor (Matt, 2026-12-27): posters (1 wall tile) and bar
+## signs (2 wall tiles) mounted on the SOUTH face of a wall run
+## only — the one face the slanted wall art shows a room. An
+## overlay on wall tiles, like coffee on a table: the tile stays
+## WALL, so walkability, air and room detection are untouched,
+## and decor is category-neutral (no room label reads it).
+## Keyed by anchor (left tile for a sign); _decor_cells maps
+## every covered tile back to its anchor for erase/overlap.
+enum Decor { NONE, POSTER, BARSIGN }
+var _decor := {}  # Vector2i anchor -> {"kind": Decor, "variant": int, "width": int}
+var _decor_cells := {}  # Vector2i covered tile -> Vector2i anchor
 var _mess := {}  # Vector2i -> {"kind": MessKind, "display": Vector2i}; floor mess keyed by its tile, surface mess by the machine anchor
 var _servings := []  # Array of {"agent_id": int, "kind": String, "variant": int, "anchor": Vector2i, "display": Vector2i, "seat": Vector2i}; food/drink icons on surfaces while consumed
 var _blueprints := {}  # Vector2i -> {"tile": int, "machine": int, "cost": int}; a thing the player ordered that staff have not built yet. The tile and machine do not change until a staff member completes it, so a blueprint never blocks walking, air, or room detection.
@@ -522,6 +533,10 @@ func set_tile(c: Vector2i, tile: int) -> bool:
 	# Mess only lives on floor.
 	if tile != Tile.FLOOR:
 		_mess.erase(c)
+	# Decor only lives on a wall: converting or erasing either
+	# tile of a sign takes the whole sign down with it.
+	if tile != Tile.WALL and _decor_cells.has(c):
+		_remove_decor(_decor_cells[c])
 	tiles_changed.emit([c])
 	return true
 
@@ -1376,6 +1391,80 @@ func refill_coffee(c: Vector2i) -> bool:
 		_coffee[c]["broken"] = true
 	machines_changed.emit([c] if broke else [])
 	return broke
+
+
+# --- Wall decor (Matt, 2026-12-27) -----------------------------------
+## South face only: every covered tile must be a WALL with FLOOR
+## immediately south of it, so the sprite hangs on the face the
+## room south of the wall actually sees. A poster covers one
+## tile, a bar sign two (anchor = left tile). Free and instant
+## for now (placement testing); no blueprint, no licence.
+
+func decor_anchor_for(c: Vector2i) -> Vector2i:
+	return _decor_cells.get(c, Vector2i(-1, -1))
+
+
+func has_decor(c: Vector2i) -> bool:
+	return _decor_cells.has(c)
+
+
+func decor_at(anchor: Vector2i) -> Dictionary:
+	return _decor.get(anchor, {})
+
+
+func decor_anchors() -> Array:
+	return _decor.keys()
+
+
+## True when decor of `width` tiles could mount at `anchor`:
+## all covered tiles are walls with floor to their south, free
+## of other decor and blueprints.
+func can_place_decor(anchor: Vector2i, width: int) -> bool:
+	for i in width:
+		var c := anchor + Vector2i(i, 0)
+		if not in_bounds(c) or get_tile(c) != Tile.WALL:
+			return false
+		if get_tile(c + Vector2i(0, 1)) != Tile.FLOOR:
+			return false
+		if _decor_cells.has(c) or has_blueprint(c):
+			return false
+	return true
+
+
+func place_decor(anchor: Vector2i, kind: int, variant: int, width: int) -> bool:
+	if not can_place_decor(anchor, width):
+		return false
+	_decor[anchor] = {"kind": kind, "variant": variant, "width": width}
+	var cells: Array = []
+	for i in width:
+		var c := anchor + Vector2i(i, 0)
+		_decor_cells[c] = anchor
+		cells.append(c)
+	machines_changed.emit(cells)
+	return true
+
+
+func _remove_decor(anchor: Vector2i) -> void:
+	if not _decor.has(anchor):
+		return
+	var width: int = int(_decor[anchor].get("width", 1))
+	for i in width:
+		_decor_cells.erase(anchor + Vector2i(i, 0))
+	_decor.erase(anchor)
+
+
+## Remove the decor covering `c` (either tile of a sign).
+func remove_decor(c: Vector2i) -> bool:
+	if not _decor_cells.has(c):
+		return false
+	var anchor: Vector2i = _decor_cells[c]
+	var width: int = int(_decor.get(anchor, {}).get("width", 1))
+	_remove_decor(anchor)
+	var cells: Array = []
+	for i in width:
+		cells.append(anchor + Vector2i(i, 0))
+	machines_changed.emit(cells)
+	return true
 
 
 func add_mess(c: Vector2i, kind: int = MessKind.FLOOR, display: Vector2i = Vector2i(-9999, -9999)) -> void:

@@ -191,6 +191,8 @@ const MENU_TOOLS: Array = [
 	[StationView.Tool.VERY_LARGE_FUEL_TANK, "Very large fuel tank", "-"],
 	[StationView.Tool.TRASHCAN, "Trashcan", "-"],
 	[StationView.Tool.COFFEE, "Coffee machine", "-"],
+	[StationView.Tool.POSTER, "Poster", "-"],
+	[StationView.Tool.BARSIGN, "Bar sign", "-"],
 ]
 
 # Building-tab categories (Matt, 2026-12-15): [header, tools in
@@ -250,6 +252,7 @@ const MENU_CATEGORIES: Array = [
 		StationView.Tool.FERN, StationView.Tool.FOUNTAIN,
 		StationView.Tool.TOILET, StationView.Tool.SHOWER,
 		StationView.Tool.TRASHCAN,
+		StationView.Tool.POSTER, StationView.Tool.BARSIGN,
 	]],
 ]
 
