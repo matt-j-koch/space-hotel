@@ -37,6 +37,23 @@ class ChatBubble extends Node2D:
 		if host != null and is_instance_valid(host):
 			host._draw_chat_bubble(self)
 
+## Floating feedback pops (Matt, 2026-12-28): plus/minus glyph
+## beside a credits/satisfaction icon, no numbers, rising and
+## fading over the agent. Same z band as chat bubbles.
+class PopOverlay extends Node2D:
+	var host = null
+	func _draw() -> void:
+		if host != null and is_instance_valid(host):
+			host._draw_pops(self)
+
+const POP_DURATION := 1.2  # seconds a floating pop lives, rising and fading (Matt, 2026-12-28)
+const POP_RISE := 24.0  # px risen over POP_DURATION
+const POP_CAP := 3  # concurrent pops per agent; same kind+sign merges (refreshes) instead of stacking
+const POP_PLUS_TEXTURE: Texture2D = preload("res://assets/icons/floating_plus.png")
+const POP_MINUS_TEXTURE: Texture2D = preload("res://assets/icons/floating_minus.png")
+const POP_CREDITS_TEXTURE: Texture2D = preload("res://assets/icons/credits.png")
+const POP_SATISFACTION_TEXTURE: Texture2D = preload("res://assets/icons/reputation.png")
+
 const TILE_SIZE := 32  # must match StationView.TILE_SIZE
 const SPEED := 128.0  # px/sec, 4 tiles/sec at TILE_SIZE 32; move_toward is per-second, so diagonal steps (sqrt(2) tiles) take sqrt(2) times as long at the same ground speed
 const FACING_HYSTERESIS := 1.25  # _update_facing: vertical decides facing only when it exceeds the horizontal component by this factor
@@ -292,6 +309,8 @@ var _chat_roll_timer := 1.0
 var _opinion_brawl_timer := 1.0  # seconds until the next opinion-brawl encounter roll  # seconds until the next initiation roll
 var _chat_cooldown := 0.0  # personal seconds until this agent may chat again
 var _chat_pair_cooldowns := {}  # partner instance id -> seconds until this pair may chat again
+var _pops: Array = []  # floating pops: {kind: String, positive: bool, timer: float}
+var _pop_overlay: Node2D = null
 var _chat_bubble: Node2D = null  # ChatBubble child, created lazily by _tick_chat
 var agent_name := "":  # display name ("Mara Voss"), assigned by Main at spawn; empty in tests. Setter redraws so a name assigned after the first draw (applicant, adopted bot) still labels at once
 	set(value):
@@ -2701,6 +2720,61 @@ func _stop_chat() -> void:
 	_chat_outcome_glyph = ""
 	_chat_outcome_timer = 0.0
 	_redraw_chat_bubble()
+
+
+## Queue a floating plus/minus pop (Matt, 2026-12-28): kind is
+## "credits" or "satisfaction", no numbers. Same kind+sign
+## already showing merges by refreshing its timer; cap POP_CAP,
+## oldest dropped. Marker FLOATING_POPS.
+func pop_feedback(kind: String, positive: bool) -> void:
+	for pop in _pops:
+		var entry: Dictionary = pop
+		if String(entry["kind"]) == kind and bool(entry["positive"]) == positive:
+			entry["timer"] = POP_DURATION
+			_redraw_pops()
+			return
+	_pops.append({"kind": kind, "positive": positive, "timer": POP_DURATION})
+	while _pops.size() > POP_CAP:
+		_pops.pop_front()
+	if _pop_overlay == null and is_inside_tree():
+		var overlay := PopOverlay.new()
+		overlay.host = self
+		overlay.z_index = CHAT_BUBBLE_Z + 1
+		add_child(overlay)
+		_pop_overlay = overlay
+	_redraw_pops()
+
+
+func _tick_pops(delta: float) -> void:
+	if _pops.is_empty():
+		return
+	for i in range(_pops.size() - 1, -1, -1):
+		var entry: Dictionary = _pops[i]
+		entry["timer"] = float(entry["timer"]) - delta
+		if float(entry["timer"]) <= 0.0:
+			_pops.remove_at(i)
+	_redraw_pops()
+
+
+func _redraw_pops() -> void:
+	if _pop_overlay != null and is_instance_valid(_pop_overlay):
+		_pop_overlay.queue_redraw()
+
+
+## Icon + plus/minus side by side above the head, rising
+## POP_RISE px and fading over the last third. Concurrent pops
+## fan out horizontally so credits and satisfaction read apart.
+func _draw_pops(canvas: CanvasItem) -> void:
+	for i in _pops.size():
+		var entry: Dictionary = _pops[i]
+		var t: float = 1.0 - float(entry["timer"]) / POP_DURATION
+		var alpha: float = 1.0 if t < 0.66 else 1.0 - (t - 0.66) / 0.34
+		var centre := Vector2((float(i) - float(_pops.size() - 1) / 2.0) * 36.0, -36.0 - POP_RISE * t)
+		var tint := Color(1.0, 1.0, 1.0, alpha)
+		var icon: Texture2D = POP_CREDITS_TEXTURE if String(entry["kind"]) == "credits" else POP_SATISFACTION_TEXTURE
+		canvas.draw_texture_rect(icon, Rect2(centre + Vector2(-16, -8), Vector2(16, 16)), false, tint)
+		var sign_texture: Texture2D = POP_PLUS_TEXTURE if bool(entry["positive"]) else POP_MINUS_TEXTURE
+		canvas.draw_texture_rect(sign_texture, Rect2(centre + Vector2(0, -8), Vector2(16, 16)), false, tint)
 
 
 func _ensure_chat_bubble() -> void:

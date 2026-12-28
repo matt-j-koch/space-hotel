@@ -4508,6 +4508,7 @@ func _tick_brawling(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	_tick_shout(delta)
 	_tick_chat(delta)
+	_tick_pops(delta)
 	if _grid == null or state == State.DEAD:
 		return
 	var cell := Vector2i(position / TILE_SIZE)

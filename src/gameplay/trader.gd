@@ -201,6 +201,7 @@ func status_line() -> String:
 func _physics_process(delta: float) -> void:
 	_tick_shout(delta)
 	_tick_chat(delta)
+	_tick_pops(delta)
 	if _grid == null or _rooms == null:
 		return
 	if state == State.DEAD or state == State.BOARDED:
@@ -944,6 +945,8 @@ func _start_using() -> void:
 		credits -= _use_price
 		spent += _use_price
 		_use_paid = true
+		if _use_price > 0:
+			pop_feedback("credits", true)
 		paid.emit(_use_price, self, _ledger_category())
 		thought = "Paid %dcr for a bed" % _use_price
 		var room := _rooms.room_at(_target_cell)
@@ -1047,6 +1050,8 @@ func _tick_using(delta: float) -> void:
 		elif credits >= price:
 			credits -= price
 			spent += price
+			if price > 0:
+				pop_feedback("credits", true)
 			paid.emit(price, self, _ledger_category())
 			if _use_need == "hunger" and not _meal_kind.is_empty():
 				thought = "Paid %dcr for a %s meal" % [price, _meal_kind]
@@ -1101,6 +1106,8 @@ func finish_game() -> void:
 	if credits >= price:
 		credits -= price
 		spent += price
+		if price > 0:
+			pop_feedback("credits", true)
 		paid.emit(price, self, _ledger_category())
 		thought = "Paid %dcr for a game" % price
 	else:

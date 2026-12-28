@@ -1146,6 +1146,7 @@ func departure_tip() -> int:
 func _physics_process(delta: float) -> void:
 	_tick_shout(delta)
 	_tick_chat(delta)
+	_tick_pops(delta)
 	if _grid == null or _rooms == null:
 		return
 	if state == State.DEAD:
@@ -1516,6 +1517,11 @@ func _add_satisfaction(amount: float, reason: String, label: String = "", compon
 	# so completing a sleep can refund exactly that.
 	if reason == SAT_REASON_NO_FACILITY and scaled < 0.0:
 		_unavailable_malus += before - satisfaction
+	# Floating pop for discrete changes only (Matt, 2026-12-28):
+	# ambient drains/trickles and conversation (already a chat
+	# outcome glyph) never pop, and sub-1 changes are noise.
+	if absf(scaled) >= 1.0 and satisfaction != before and reason not in [SAT_REASON_STAFF, SAT_REASON_NOISE, SAT_REASON_MOOD, SAT_REASON_LIGHT_SLEEPER, SAT_REASON_SOCIALITE, SAT_REASON_RAT, SAT_REASON_LOW_NEED, SAT_REASON_GREENHOUSE, SAT_REASON_CONVERSATION]:
+		pop_feedback("satisfaction", scaled > 0.0)
 
 
 ## Record one ledger entry: per-label total plus the recent
@@ -2710,6 +2716,7 @@ func _finish_departure() -> void:
 	# immediately use the airlock room again.
 	if _departure_tip > 0:
 		credits -= _departure_tip
+		pop_feedback("credits", true)
 		tipped.emit(_departure_tip, self)
 	_release_all_claims()
 	state = State.IDLE
@@ -3018,6 +3025,7 @@ func _start_using() -> void:
 			credits -= _use_price
 			spent += _use_price
 			if _use_price > 0:
+				pop_feedback("credits", true)
 				paid.emit(_use_price, self, _ledger_category())
 		_use_paid = true
 		thought = "Paid %dcr for a bed" % _use_price
@@ -3214,6 +3222,7 @@ func _tick_using(delta: float) -> void:
 				thought = "Slept well"
 			else:
 				if price > 0:
+					pop_feedback("credits", true)
 					paid.emit(price, self, _ledger_category())
 				elif _use_need == "hunger" and not _meal_kind.is_empty():
 					thought = "Paid %dcr for a %s meal" % [price, _meal_kind]
@@ -3320,6 +3329,7 @@ func finish_game() -> void:
 						break
 		_add_satisfaction(gain, SAT_REASON_USE, "", components)
 		if price > 0 and not _use_stolen and not _use_paid:
+			pop_feedback("credits", true)
 			paid.emit(price, self, "entertainment")
 		thought = "Paid %dcr for a game" % price
 		thought += String(room_bonus["suffix"])
@@ -3900,6 +3910,7 @@ func _thief_catch_check(price: int) -> bool:
 	if credits >= price * 2:
 		credits -= price * 2
 		spent += price * 2
+		pop_feedback("credits", true)
 		paid.emit(price * 2, self, _ledger_category())
 		_use_stolen = false
 		_use_paid = true
