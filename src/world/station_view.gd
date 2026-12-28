@@ -20,7 +20,7 @@ signal overlay_changed(mode: int)
 
 const TILE_SIZE := 32
 
-enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
+enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
 
 ## Build prices, in credits. Starting credits (150, see main.gd) are
 ## set so the first fixtures fit: the starter station already has
@@ -89,6 +89,7 @@ const MACHINE_COST := {
 	StationGrid.Machine.CAT_BED: 10,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
 	StationGrid.Machine.MOUSETRAP: 5,  # Skipper pick 2026-12-27, Basics II (Matt's licence pick)
 	StationGrid.Machine.CAT_TOY: 5,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
+	StationGrid.Machine.CRYOPOD: 150,  # CRYOPOD build cost (Matt ratified proposal, 2026-12-27), Medical II
 }
 const CLOCK_COST := 15  # Skipper pick 2026-12-27, Basics II wall decor (Matt to ratify); posters/bar signs stay free test decor
 const WINDOW_COST := 2  # converting an existing external wall into a window (the wall itself cost 2cr to build)
@@ -162,6 +163,7 @@ const TOOL_FIXTURE := {
 	Tool.CAT_BED: StationGrid.Machine.CAT_BED,
 	Tool.MOUSETRAP: StationGrid.Machine.MOUSETRAP,
 	Tool.CAT_TOY: StationGrid.Machine.CAT_TOY,
+	Tool.CRYOPOD: StationGrid.Machine.CRYOPOD,
 }
 ## Which floor variant each paint tool applies. The variant tools
 ## are NOT in TOOL_FIXTURE: they are tile tools, not machines.
@@ -225,6 +227,7 @@ const FIXTURE_LOOK := {
 	StationGrid.Machine.CAT_BED: {"label": "CAT", "color": Color("c9ada7")},
 	StationGrid.Machine.MOUSETRAP: {"label": "TRP", "color": Color("adb5bd")},
 	StationGrid.Machine.CAT_TOY: {"label": "TOY", "color": Color("ff8fab")},
+	StationGrid.Machine.CRYOPOD: {"label": "CRYO", "color": Color("7fd4c1")},
 }
 
 ## Sprite per machine, when one exists: a single static PNG in
@@ -414,7 +417,9 @@ const MACHINE_STRIP_TEXTURES := {
 	StationGrid.Machine.REACTOR: {"texture": preload("res://assets/machines/reactor.png"), "directions": 1, "frames": 8, "fps": 6.0},
 	StationGrid.Machine.WALL_LIGHT: {"textures": {"on": preload("res://assets/machines/wall_light_on.png"), "off": preload("res://assets/machines/wall_light_off.png")}, "directions": 4, "frames": 1, "fps": 0.0},
 	StationGrid.Machine.FUEL_PUMP: {"texture": preload("res://assets/machines/fuel_pump.png"), "directions": 4, "frames": 1, "fps": 0.0},  # sheet: 128x32 rotating strip, 4 direction cells
+	StationGrid.Machine.CRYOPOD: {"texture": preload("res://assets/machines/cryopod_empty.png"), "off_texture": preload("res://assets/machines/cryopod_off.png"), "directions": 1, "frames": 8, "fps": 6.25},  # CRYOPOD empty idle strip 768x64; occupied strip swapped in _draw_machine_art
 }
+const CRYOPOD_OCCUPIED_TEXTURE: Texture2D = preload("res://assets/machines/cryopod_occupied.png")  # 768x64, same 8-frame animation, head silhouette
 
 
 ## WALL_LIGHT_FACE_OFFSETS (Matt tuning, 2026-12-27): per-facing
@@ -1258,7 +1263,7 @@ func tool_cost(tool_id: int = -1) -> int:
 			return POLISHED_WALL_COST
 		Tool.CLOCK:
 			return CLOCK_COST
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD:
 			return MACHINE_COST[TOOL_FIXTURE[t]]
 	return 0
 
@@ -1595,7 +1600,7 @@ func _apply(cell: Vector2i, is_press: bool) -> void:
 			# charge only when the placement will land.
 			if grid.can_place_decor(cell, 1) and _try_spend(CLOCK_COST, "Wall clock"):
 				grid.place_decor(cell, StationGrid.Decor.CLOCK, 0, 1)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD:
 			_place_machine(cell, TOOL_FIXTURE[tool])
 
 
@@ -2462,7 +2467,7 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			return grid.in_bounds(anchor) and StationGrid.is_coffee_surface(grid.get_machine(anchor)) and not grid.has_coffee(anchor) and not grid.has_blueprint(anchor)
 		Tool.WALL_LIGHT:
 			return grid.in_bounds(anchor) and grid.get_tile(anchor) == StationGrid.Tile.FLOOR and not grid.has_wall_light(anchor) and not grid.has_blueprint(anchor) and grid.wall_light_has_wall(anchor)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD:
 			# A machine goes on free floor. Multi-tile fixtures
 			# check every footprint tile, so a sabacc table
 			# overlapping a wall or a machine shows red.
@@ -3711,6 +3716,18 @@ func _machine_has_art(machine: int) -> bool:
 ## preview, blueprint cell for a ghost): it picks the animation
 ## phase, so a ghost already animates at the phase the built
 ## machine will keep.
+## True when a guest is currently using the cryopod at anchor
+## `cell`: picks the occupied silhouette strip over empty idle.
+func _cryopod_occupied(cell: Vector2i) -> bool:
+	if grid == null or grid.get_machine(cell) != StationGrid.Machine.CRYOPOD:
+		return false
+	for node in get_tree().get_nodes_in_group("guests"):
+		var guest := node as Guest
+		if guest != null and guest.is_alive() and guest.state == Guest.State.USING and guest._use_machine == StationGrid.Machine.CRYOPOD and guest._target_cell == cell:
+			return true
+	return false
+
+
 func _draw_machine_art(canvas: CanvasItem, machine: int, facing: int, rect: Rect2, modulate: Color, is_on: bool, cell: Vector2i) -> void:
 	if machine == StationGrid.Machine.MOUSETRAP:
 		# Set/sprung strip when the art carries both frames
@@ -3727,6 +3744,11 @@ func _draw_machine_art(canvas: CanvasItem, machine: int, facing: int, rect: Rect
 		# Seat the fixture on the wall face (placed, ghost and
 		# preview all pass through here, so they agree).
 		rect.position += WALL_LIGHT_FACE_OFFSETS[facing]
+	if machine == StationGrid.Machine.CRYOPOD and is_on and _cryopod_occupied(cell):
+		# CRYOPOD_OCCUPIED: same animation, silhouette strip.
+		var frame := _anim_frame(cell, 8, 6.25)
+		canvas.draw_texture_rect_region(CRYOPOD_OCCUPIED_TEXTURE, rect, Rect2(frame * 96, 0, 96, 64), modulate)
+		return
 	if MACHINE_STRIP_TEXTURES.has(machine):
 		var strip: Dictionary = MACHINE_STRIP_TEXTURES[machine]
 		var strip_texture: Texture2D = _strip_texture(strip, is_on)

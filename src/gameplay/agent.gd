@@ -1445,7 +1445,7 @@ func _is_dedicated_room(cell: Vector2i, machine: int) -> bool:
 	var room := _rooms.room_at(cell)
 	if room == null or room.room_type == "Multi-purpose":
 		return false
-	if machine == StationGrid.Machine.MEDICAL_BED or machine == StationGrid.Machine.MEDICAL_VENDING:
+	if machine == StationGrid.Machine.MEDICAL_BED or machine == StationGrid.Machine.MEDICAL_VENDING or machine == StationGrid.Machine.CRYOPOD:
 		return room.room_type == "Medbay"
 	var need := RoomMap.need_for_machine(machine)
 	return not need.is_empty() and room.served_needs.has(need)
@@ -1638,7 +1638,17 @@ func _best_seat(anchor: Vector2i, machine: int) -> Dictionary:
 func _best_bed_tile(anchor: Vector2i, machine: int = StationGrid.Machine.DOUBLE_BED) -> Dictionary:
 	var best := {}
 	var best_len := 1000000
-	for offset in StationGrid.machine_footprint(machine, _grid.machine_facing(anchor)):
+	# CRYOPOD_USE_POINT (Matt, 2026-12-28): the pod's use tile is
+	# its bottom-middle footprint tile, not nearest/anchor.
+	var offsets := StationGrid.machine_footprint(machine, _grid.machine_facing(anchor))
+	if machine == StationGrid.Machine.CRYOPOD:
+		var max_y := 0
+		var max_x := 0
+		for o in offsets:
+			max_y = maxi(max_y, o.y)
+			max_x = maxi(max_x, o.x)
+		offsets = [Vector2i(max_x / 2, max_y)]
+	for offset in offsets:
 		var tile: Vector2i = anchor + offset
 		if _reservations != null and not _reservations.is_tile_free(tile, agent_id()):
 			continue

@@ -117,6 +117,7 @@ const CATEGORY_FOR_MACHINE := {
 	StationGrid.Machine.REC_CONSOLE: "Crew Quarters",
 	StationGrid.Machine.MEDICAL_BED: "Medbay",
 	StationGrid.Machine.MEDICAL_VENDING: "Medbay",
+	StationGrid.Machine.CRYOPOD: "Medbay",  # CRYOPOD: Medbay category, fills no NEED_FOR_MACHINE need like other medical machines
 	StationGrid.Machine.FUEL_TANK: "Fuel Station",
 	StationGrid.Machine.LARGE_FUEL_TANK: "Fuel Station",
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: "Fuel Station",
@@ -874,6 +875,13 @@ func is_guest_service_open_at_cell(cell: Vector2i, need: String, hour: int = -1)
 	var room := room_at(cell)
 	if room == null or room.is_staff_only:
 		return false
+	# CRYOPOD_NO_REST_ARRIVALS (Matt, 2026-12-28): primarily a
+	# medical machine — no Rest bar, so it never opens rest-demand
+	# arrivals or drives room lights. A guest already aboard
+	# seeking rest (or health) may still choose it, always open
+	# like treatment; hunger/fun alone never seek it.
+	if _grid != null and _grid.get_machine(cell) == StationGrid.Machine.CRYOPOD and (need == "rest" or need == "health"):
+		return true
 	return is_service_open(room, need, hour)
 
 
@@ -1782,6 +1790,7 @@ const TIER_ITEM_NAMES := {
 	StationGrid.Machine.LARGE_FUEL_TANK: "Large fuel tank",
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: "Very large fuel tank",
 	StationGrid.Machine.COFFEE: "Coffee machine",
+	StationGrid.Machine.CRYOPOD: "Cryopod",
 }
 
 

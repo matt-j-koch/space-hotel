@@ -89,6 +89,9 @@ const PRICE_SABACC := 20
 const PRICE_HOLO_CHESS := 0  # free: a chess set costs nothing to play
 const PRICE_TELESCOPE := 5
 const PRICE_REC_CONSOLE := 20  # base price of a rec console use, before the room-quality tier; guests never use it (staff-only, filtered in _find_best_facility_with_budget), so this is only the base the staff halving in staff.gd works from — staff pay 10cr at Basic
+const PRICE_CRYOPOD := 120  # CRYOPOD flat guest price, not tier-scaled (Matt ratified proposal, 2026-12-27)
+const CRYOPOD_USE_TIME := 60.0  # seconds inside the pod; exits health + all needs full
+const SATISFACTION_CRYOPOD := 15.0
 const PRICE_MEDICAL_BED := 25  # base price of a medical bed use, before the room-quality tier
 const PRICE_DOUBLE_BED := 80  # a double bed sleeps two, so it costs more than a single bed (60)
 const PRICE_JUKEBOX := 10  # a jukebox use: one song, one room of music (Skipper's pick — no price was set in the sheet)
@@ -217,6 +220,9 @@ const SAT_REASON_PET := "pet"  # petting a cat
 const SAT_REASON_PERSONALITY := "personality"  # gunslinger kills, brawler bouts, high-roller sabacc aura
 const SAT_REASON_DARK := "dark"  # completed a machine use in a dark room (Matt, 2026-12-18)
 const SAT_REASON_HOTEL_REFUND := "hotel refund"
+const SAT_REASON_BUDGET := "budget"  # settled for a cheaper service to keep the reserve (Matt, 2026-12-28)
+const BUDGET_DOWNGRADE_PENALTY := 2.0  # forced downgrade only
+const DISTANCE_COST_DISCOUNTED := 0.5  # VIP/Foodie per tile vs DISTANCE_COST 1.5 (Matt, 2026-12-28)
 const SAT_RECENT_CAP := 12  # recent satisfaction entries kept for the inspector; older ones drop off (the per-label totals in _sat_ledger keep everything)  # Renowned Hotel: unavailable-service malus cleared after sleeping (Matt, 2026-12-18)
 const PERSONALITY_SATISFACTION := 6.0  # Skipper pick: gunslinger kill / brawler bout / high-roller sabacc use
 const HEALER_RATE := 1.0  # HP/s to friendly agents in the healer's room (Skipper pick)
@@ -459,6 +465,7 @@ var _combat_timer := 0.0
 var _combat_target = null
 var _combat_melee := false
 var _use_stolen := false
+var _cryopod_rate := 1.0  # need points/sec so this cryopod use lasts CRYOPOD_USE_TIME
 var _use_room_bonus_locked: Dictionary = {"amount": 0.0, "suffix": "", "label": ""}  # room bonus/malus calculated when the use starts (room as the guest found it), applied on completion alongside the locked price (Matt, 2026-12-24); aborted uses never apply it
 var _group_id := 0  # 0 means travelling alone; set by the shuttle for the first pair off it
 var _group_partner: Guest = null  # the other half of the pair, if any
@@ -794,6 +801,23 @@ func status_line() -> String:
 	]
 
 
+## CRYOPOD_GUEST_ONLY (Matt, 2026-12-27): guests may use a
+## cryopod for rest or health; staff and the trader use the
+## Agent list, which never contains it, so they are prohibited
+## however hungry/tired/hurt they are.
+func _machines_for_need(need_name: String) -> Array[int]:
+	var machines := super._machines_for_need(need_name)
+	if need_name == "rest" or need_name == "health":
+		machines.append(StationGrid.Machine.CRYOPOD)
+	return machines
+
+
+func _use_refill_rate() -> float:
+	if _use_machine == StationGrid.Machine.CRYOPOD:
+		return _cryopod_rate
+	return super._use_refill_rate()
+
+
 ## Base price of a facility kind, before the room-quality tier.
 ## Recreation has no single price any more: this returns the
 ## cheapest paid recreation base price, the sabacc table's, which
@@ -843,6 +867,8 @@ func _base_price_for_machine(machine: int) -> int:
 			return PRICE_JUKEBOX
 		StationGrid.Machine.MEDICAL_BED:
 			return PRICE_MEDICAL_BED
+		StationGrid.Machine.CRYOPOD:
+			return PRICE_CRYOPOD
 	return 0
 
 
@@ -895,6 +921,8 @@ func _drink_price(drink_kind: String) -> int:
 ## table itself is free, the meal is what costs. When no food
 ## system is attached (tests) it falls back to the old dining price.
 func _price_for_cell(cell: Vector2i, need_name: String) -> int:
+	if _grid.get_machine(cell) == StationGrid.Machine.CRYOPOD:
+		return PRICE_CRYOPOD  # flat, like drinks: no tier scaling
 	var room := _rooms.room_at(cell)
 	var mult := 1.0
 	if room != null and room.quality_tier >= 0:
@@ -994,8 +1022,14 @@ func _cheapest_usable_price(need_name: String) -> int:
 	if need_name == "hunger" and _food != null:
 		if _food.kitchen_stock() <= 0 and _food.vending_stock() <= 0 and _food.gourmet_stock() <= 0:
 			return -1
-	if need_name == "health" and _medical != null:
-		if _medical.supplies() <= 0:
+	if need_name == "health" and _medical != null and _medical.supplies() <= 0:
+		# A cryopod still prices treatment with no supplies.
+		var has_cryopod := false
+		for c in _grid.machine_cells():
+			if _grid.get_machine(c) == StationGrid.Machine.CRYOPOD and _is_machine_usable(c) and not _grid.is_worn(c):
+				has_cryopod = true
+				break
+		if not has_cryopod:
 			return -1
 	var wants := _machines_for_need(need_name)
 	var cheapest := -1
@@ -1059,7 +1093,7 @@ func _reserve_for_other_needs(need_name: String) -> int:
 		var other_urgency: float = need_entry[1]
 		if other == need_name:
 			continue
-		if other_urgency < 100.0 - _comfort:
+		if other_urgency <= 100.0 - _comfort:  # reserve only for needs below comfort
 			continue
 		var cheapest := _cheapest_usable_price(other)
 		if cheapest >= 0:
@@ -1348,7 +1382,7 @@ func _purpose_matches_combo(room: RoomMap.Room) -> bool:
 ## and pay no malus.
 func _use_room_bonus(cell: Vector2i, machine: int, need: String) -> Dictionary:
 	var none := {"amount": 0.0, "suffix": "", "label": ""}
-	if need == "health" or need.is_empty():
+	if need == "health" or need.is_empty() or machine == StationGrid.Machine.CRYOPOD:  # flat +15, no room bonus/malus
 		return none
 	var room := _rooms.room_at(cell)
 	if room == null:
@@ -1421,6 +1455,8 @@ func _use_sat_label() -> String:
 		if _rooms != null and _rooms.has_renowned("Dining"):
 			meal_label += " (Renowned Dining, doubled)"
 		return meal_label
+	if _use_machine == StationGrid.Machine.CRYOPOD:
+		return "Cryopod"
 	if _use_need == "health":
 		return "Medical treatment"
 	if _use_need == "rest":
@@ -1782,6 +1818,9 @@ func _decide() -> void:
 				thought = "Going for %s (%s %d)" % [
 					_need_label(need_name), need_name, int(_need_value(need_name)),
 				]
+				if bool(best.get("budget_downgrade", false)):
+					_add_satisfaction(-BUDGET_DOWNGRADE_PENALTY, SAT_REASON_BUDGET, "Settled to stay in budget")
+					thought += " (Saving for %s)" % String(best.get("saving_for", "later"))
 				if _is_dedicated_and_clean(cell, machine):
 					thought += " (private room)"
 				var room := _rooms.room_at(cell)
@@ -2187,16 +2226,54 @@ func _penalize_no_facility(need_name: String, closed: bool) -> void:
 ## instead of using nothing at all. An Impulsive guest skips the
 ## reserve entirely and spends what they have, like guests did
 ## before budgeting existed.
+## BUDGET_RESERVE (Matt, 2026-12-28): personality splurges ignore
+## the reserve — Impulsive always, Foodie for food, Drunk for
+## drink, Gamer for holovision. Ascetic gets no double reserve.
+func _reserve_ignored(need_name: String) -> bool:
+	if has_trait(Trait.IMPULSIVE):
+		return true
+	if need_name == "hunger" and has_trait(Trait.FOODIE):
+		return true
+	if need_name == "recreation" and (has_trait(Trait.DRUNK) or has_trait(Trait.GAMER)):
+		return true
+	return false
+
+
+func _distance_cost() -> float:
+	# ARCHETYPE_DISTANCE_DISCOUNT: VIPs/Foodies cross the station
+	# for quality; everyone else pays the standard per-tile cost.
+	return DISTANCE_COST_DISCOUNTED if (archetype == Archetype.VIP or has_trait(Trait.FOODIE)) else DISTANCE_COST
+
+
+func _saving_for_label(need_name: String) -> String:
+	for need_entry in _needs_by_urgency():
+		var other: String = need_entry[0]
+		if other == need_name:
+			continue
+		if _need_value(other) < _comfort and _cheapest_usable_price(other) > 0:
+			match other:
+				"rest": return "a bed"
+				"hunger": return "a meal"
+				"recreation": return "fun"
+	return ""
+
+
 func _find_best_facility(need_name: String, urgency: float, excluded: Array[Vector2i] = []) -> Dictionary:
 	var budget := _payment_budget()
-	# Health outranks every need, so a hurt guest spends the full
-	# wallet on treatment instead of reserving money for food or
-	# sleep: treatment comes first, the rest is sorted out after.
-	if need_name != "health" and not has_trait(Trait.IMPULSIVE):
-		budget = credits - _reserve_for_other_needs(need_name)
+	if need_name != "health" and not _reserve_ignored(need_name) and budget == credits:
+		budget = credits - _reserve_for_other_needs(need_name)  # Monk/broke-Thief unlimited budget untouched
 	var best := _find_best_facility_with_budget(need_name, urgency, excluded, budget)
-	if best.is_empty() and budget < _payment_budget():
-		best = _find_best_facility_with_budget(need_name, urgency, excluded, _payment_budget())
+	if budget < _payment_budget():
+		if best.is_empty():
+			# Critical current need spends anyway; otherwise the
+			# reserve stands and the guest waits/downgrades.
+			if _need_value(need_name) < 15.0:
+				best = _find_best_facility_with_budget(need_name, urgency, excluded, _payment_budget())
+		else:
+			var preferred := _find_best_facility_with_budget(need_name, urgency, excluded, _payment_budget())
+			if not preferred.is_empty() and int(preferred.get("price", 0)) > int(best.get("price", 0)):
+				best["budget_downgrade"] = true
+				best["saving_for"] = _saving_for_label(need_name)
 	return best
 
 
@@ -2263,8 +2340,8 @@ func _find_best_facility_with_budget(need_name: String, urgency: float, excluded
 		# treatment: the bed needs a supply to use, the same way a
 		# dining table needs a meal. When no medical system is
 		# attached (tests) the bed counts as usable.
-		if need_name == "health" and _medical != null and _medical.supplies() <= 0:
-			continue
+		if need_name == "health" and machine != StationGrid.Machine.CRYOPOD and _medical != null and _medical.supplies() <= 0:
+			continue  # a cryopod needs no medical supply
 		# Affordability is a hard filter, per facility now that
 		# prices are tiered by room quality, and against the
 		# budget, not the full wallet: a guest never walks to a
@@ -2334,7 +2411,7 @@ func _find_best_facility_with_budget(need_name: String, urgency: float, excluded
 				continue
 		if _reservations != null and not _reservations.is_facility_free(c, guest_id, StationGrid.facility_capacity(machine)):
 			continue
-		var score := urgency - float(path.size()) * DISTANCE_COST
+		var score := urgency - float(path.size()) * _distance_cost()
 		# A dedicated, clean room is worth walking further for: a
 		# private bedroom beats a bed in the mess hall, even if it is
 		# a few tiles further away. 10 points is about 6 tiles of
@@ -2368,7 +2445,7 @@ func _find_best_facility_with_budget(need_name: String, urgency: float, excluded
 				score += GROUP_SCORE_BONUS
 		if score > best_score:
 			best_score = score
-			best = {"cell": c, "machine": machine, "path": path, "meal": meal_kind, "drink": drink_kind, "seat": seat}
+			best = {"cell": c, "machine": machine, "path": path, "meal": meal_kind, "drink": drink_kind, "seat": seat, "price": price}
 	return best
 
 
@@ -2900,7 +2977,7 @@ func _start_using() -> void:
 		_use_price = _drink_price(_drink_kind)
 		thought = "Drinking %s..." % _drink_kind
 		_show_serving("drink_" + _drink_kind)
-	elif _use_need == "health" and _medical != null:
+	elif _use_need == "health" and _use_machine != StationGrid.Machine.CRYOPOD and _medical != null:
 		# A medical bed consumes one supply when the guest lies
 		# down, the same way a dining table consumes a meal. If
 		# another guest took the last one while this one was
@@ -2959,6 +3036,9 @@ func _start_using() -> void:
 		clear_coffee_buff()  # sleep forgives coffee debt
 	_use_fill = _fill_for_use()
 	_use_target = minf(100.0, _need_value(_use_need) + _use_fill)
+	if _use_machine == StationGrid.Machine.CRYOPOD:
+		_cryopod_rate = maxf(0.01, (_use_target - _need_value(_use_need)) / CRYOPOD_USE_TIME)
+		thought = "In the cryopod..."
 	status_changed.emit()
 
 
@@ -3091,7 +3171,13 @@ func _tick_using(delta: float) -> void:
 			# cost 10), so a treated guest is still worse off
 			# than before the incident.
 			var gain := SATISFACTION_PER_USE
-			if _use_need == "hunger" and not _meal_kind.is_empty():
+			if _use_machine == StationGrid.Machine.CRYOPOD:
+				gain = SATISFACTION_CRYOPOD
+				health = 100.0
+				rest = 100.0
+				hunger = 100.0
+				recreation = 100.0
+			elif _use_need == "hunger" and not _meal_kind.is_empty():
 				if _meal_kind == "gourmet":
 					gain = SATISFACTION_GOURMET_MEAL
 				elif _meal_kind == "kitchen":
@@ -3129,7 +3215,7 @@ func _tick_using(delta: float) -> void:
 			else:
 				if price > 0:
 					paid.emit(price, self, _ledger_category())
-				if _use_need == "hunger" and not _meal_kind.is_empty():
+				elif _use_need == "hunger" and not _meal_kind.is_empty():
 					thought = "Paid %dcr for a %s meal" % [price, _meal_kind]
 				else:
 					thought = "Paid %dcr for %s" % [price, _need_label(_use_need)]
@@ -3773,6 +3859,8 @@ func _tick_combat(delta: float) -> void:
 ## 2026-12-18): meals are Dining, drinks/games/machines are
 ## Entertainment, beds Lodging, treatment Medical Treatment.
 func _ledger_category() -> String:
+	if _use_machine == StationGrid.Machine.CRYOPOD:
+		return "medical"
 	match _use_need:
 		"hunger":
 			return "dining"
@@ -4218,6 +4306,10 @@ func _draw() -> void:
 	if _grid == null:
 		return
 	_draw_path()
+	# CRYOPOD_HIDDEN_GUEST (Matt, 2026-12-28): sealed in the pod,
+	# only the occupied silhouette shows — no body, no name label.
+	if state == State.USING and _use_machine == StationGrid.Machine.CRYOPOD:
+		return
 	_draw_body()
 	_draw_name_label()
 	# No need bars or thought text above guests (Matt,

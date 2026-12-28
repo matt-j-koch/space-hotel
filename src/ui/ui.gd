@@ -195,7 +195,7 @@ The Schedule tab sets each member's day: Sleep, Work and Free blocks, plus job p
 Staff eat from your stock, at the meal tier you set for them on the People tab; they fall back to cheaper meals, never dearer. They use staff-room facilities first. Their beds are free, but their meals and entertainment are charged to the station and show in the Ledger under Staff Expenses.
 
 Each staff member has one personality: Workaholics work faster, Slackers slower, Friendly staff never bother guests, Slobs drop mess wherever they stand, Healers patch up the crew, Brawlers spar in their free time, and Drunks sleep on the floor and unwind at the bar. Staffbots have no needs and no personality, draw power, and cannot fight or build. Cats do as they please."""],
-	["Fuel and the trader", """New machines are unlocked by buying licences, organised in tier paths. The trader sells them — along with cats, staffbots, weapon upgrades and fuel — but only docks at a Cargo Dock: a roomy airlock with a wide run of exterior doors. No dock, no trader.
+	["Fuel and the trader", """New machines are unlocked by buying licences, organised in tier paths. The trader sells them — along with cats, staffbots, weapon upgrades and fuel — but only docks at a Cargo Dock: a roomy airlock with a wide run of exterior doors. No dock, no trader. Medical licences are their own path: Medical I unlocks the medical bed and supplies, Medical II the cryopod — a guest-only pod that restores health and every need for a flat fee. Staff never use it.
 
 The trader is also a guest. They eat, drink, sleep and pay like anyone else while they are aboard, and they stay longer if their needs are unmet.
 
