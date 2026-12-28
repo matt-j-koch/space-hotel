@@ -195,7 +195,6 @@ const SERVICE_MACHINE_NEED := {
 	StationGrid.Machine.TELESCOPE: "recreation",
 	StationGrid.Machine.JUKEBOX: "recreation",
 	StationGrid.Machine.BAR: "recreation",
-	StationGrid.Machine.CRYOPOD: "rest",  # CRYOPOD is a rest alternative, so its room gets a Rest bar
 }
 ## Open hours are a 24-bit mask per service: bit h set means
 ## open during hour h (h:00 to h+1:00). The defaults below
@@ -876,6 +875,13 @@ func is_guest_service_open_at_cell(cell: Vector2i, need: String, hour: int = -1)
 	var room := room_at(cell)
 	if room == null or room.is_staff_only:
 		return false
+	# CRYOPOD_NO_REST_ARRIVALS (Matt, 2026-12-28): primarily a
+	# medical machine — no Rest bar, so it never opens rest-demand
+	# arrivals or drives room lights. A guest already aboard
+	# seeking rest (or health) may still choose it, always open
+	# like treatment; hunger/fun alone never seek it.
+	if _grid != null and _grid.get_machine(cell) == StationGrid.Machine.CRYOPOD and (need == "rest" or need == "health"):
+		return true
 	return is_service_open(room, need, hour)
 
 

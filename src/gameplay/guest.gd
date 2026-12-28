@@ -3133,7 +3133,7 @@ func _tick_using(delta: float) -> void:
 				rest = 100.0
 				hunger = 100.0
 				recreation = 100.0
-			if _use_need == "hunger" and not _meal_kind.is_empty():
+			elif _use_need == "hunger" and not _meal_kind.is_empty():
 				if _meal_kind == "gourmet":
 					gain = SATISFACTION_GOURMET_MEAL
 				elif _meal_kind == "kitchen":
@@ -3171,7 +3171,7 @@ func _tick_using(delta: float) -> void:
 			else:
 				if price > 0:
 					paid.emit(price, self, _ledger_category())
-				if _use_need == "hunger" and not _meal_kind.is_empty():
+				elif _use_need == "hunger" and not _meal_kind.is_empty():
 					thought = "Paid %dcr for a %s meal" % [price, _meal_kind]
 				else:
 					thought = "Paid %dcr for %s" % [price, _need_label(_use_need)]
@@ -4262,6 +4262,10 @@ func _draw() -> void:
 	if _grid == null:
 		return
 	_draw_path()
+	# CRYOPOD_HIDDEN_GUEST (Matt, 2026-12-28): sealed in the pod,
+	# only the occupied silhouette shows — no body, no name label.
+	if state == State.USING and _use_machine == StationGrid.Machine.CRYOPOD:
+		return
 	_draw_body()
 	_draw_name_label()
 	# No need bars or thought text above guests (Matt,
