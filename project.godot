@@ -25,8 +25,6 @@ window/size/viewport_height=1080
 window/size/window_width_override=2000
 window/size/window_height_override=1200
 window/stretch/mode="canvas_items"
-window/stretch/aspect="keep"
-window/stretch/scale_mode="fractional"
 
 [input]
 
@@ -49,5 +47,4 @@ erase={
 [physics]
 
 common/physics_ticks_per_second=20
-common/max_physics_steps_per_frame=8
 common/physics_interpolation=true
