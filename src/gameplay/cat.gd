@@ -127,14 +127,6 @@ func activity_text() -> String:
 			return "Hunting a rat"
 		State.FLEEING:
 			return "Fleeing"
-		State.SLEEPING:
-			_sleep_timer -= delta
-			if _sleep_timer <= 0.0:
-				# Full 4 game hours slept: detection boost for
-				# the next 20 game hours (Matt, 2026-12-27).
-				_boost_timer = DETECTION_BOOST_TIME
-				state = State.WANDER
-				_wander_timer = 0.0
 		State.PETTING:
 			return "Being pet"
 		State.SLEEPING:
@@ -212,6 +204,17 @@ func _physics_process(delta: float) -> void:
 			_try_catch_rat()
 		State.FLEEING:
 			_move_along_path(delta)
+		State.SLEEPING:
+			# CAT_SLEEP_TICKS_IN_PHYSICS: the bed-sleep timer ticks
+			# here, never in activity_text (a pure query with no
+			# delta in scope — that was the 2026-12-27 parse error).
+			_sleep_timer -= delta
+			if _sleep_timer <= 0.0:
+				# Full 4 game hours slept: detection boost for
+				# the next 20 game hours (Matt, 2026-12-27).
+				_boost_timer = DETECTION_BOOST_TIME
+				state = State.WANDER
+				_wander_timer = 0.0
 		State.PETTING:
 			# Being pet: sit still. The petter ends this on time
 			# (or early, if they leave); the extra second is the
