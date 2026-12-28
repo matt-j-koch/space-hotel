@@ -4,7 +4,7 @@ extends Agent
 ## its own needs, using the same rule as the design doc's utility AI.
 ##
 ## Needs (0-100, 100 = fully satisfied):
-##   rest -> BED, hunger -> DINING, recreation -> HOLOVISION / SABACC / HOLO_CHESS / TELESCOPE
+##   rest -> BED, hunger -> BASIC_TABLE, recreation -> HOLOVISION / SABACC / HOLO_CHESS / TELESCOPE
 ## Every need decays over time. When the most urgent need drops below the
 ## comfort threshold the guest scores every reachable facility of that
 ## kind and walks to the best one:
@@ -819,7 +819,7 @@ func _base_price_for_machine(machine: int) -> int:
 			return PRICE_BED
 		StationGrid.Machine.DOUBLE_BED:
 			return PRICE_DOUBLE_BED
-		StationGrid.Machine.DINING:
+		StationGrid.Machine.BASIC_TABLE:
 			return PRICE_DINING
 		StationGrid.Machine.ELEGANT_TABLE:
 			return PRICE_DINING  # the table itself is free; the meal is what costs, like a plain table
@@ -2091,7 +2091,7 @@ func _no_meal_in_stock() -> bool:
 	if _food.kitchen_stock() > 0 or _food.vending_stock() > 0 or _food.gourmet_stock() > 0:
 		return false
 	for c in _grid.machine_cells():
-		if _grid.get_machine(c) != StationGrid.Machine.DINING and _grid.get_machine(c) != StationGrid.Machine.ELEGANT_TABLE and _grid.get_machine(c) != StationGrid.Machine.LARGE_TABLE:
+		if _grid.get_machine(c) != StationGrid.Machine.BASIC_TABLE and _grid.get_machine(c) != StationGrid.Machine.ELEGANT_TABLE and _grid.get_machine(c) != StationGrid.Machine.LARGE_TABLE:
 			continue
 		if not _is_machine_usable(c):
 			continue
@@ -2248,7 +2248,7 @@ func _find_best_facility_with_budget(need_name: String, urgency: float, excluded
 		# An elegant table is a dining table too, so the same rule
 		# applies there — and to a large table, which is a dining
 		# table too.
-		if has_trait(Trait.FOODIE) and (machine == StationGrid.Machine.DINING or machine == StationGrid.Machine.ELEGANT_TABLE or machine == StationGrid.Machine.LARGE_TABLE):
+		if has_trait(Trait.FOODIE) and (machine == StationGrid.Machine.BASIC_TABLE or machine == StationGrid.Machine.ELEGANT_TABLE or machine == StationGrid.Machine.LARGE_TABLE):
 			var food_room := _rooms.room_at(c)
 			if food_room == null or food_room.quality_tier < 2:
 				continue
@@ -3155,7 +3155,7 @@ func _tick_using(delta: float) -> void:
 		if has_trait(Trait.GAMER) and _use_machine == StationGrid.Machine.HOLOVISION:
 			for demand in _demands():
 				_set_need(demand, 100.0)
-		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
+		if _use_machine == StationGrid.Machine.BASIC_TABLE or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
 			_leave_mess(false, _target_cell, StationGrid.MessKind.PLATE)
 		elif _use_machine == StationGrid.Machine.BAR:
 			_leave_mess(false, _target_cell, StationGrid.MessKind.DRINK)
@@ -4068,7 +4068,7 @@ func _chat_good_chance(partner: Agent) -> float:
 			chance += 0.05 * float(room.quality_tier)
 		if _room_has_mess(_current_cell):
 			chance -= 0.1
-		if (has_trait(Trait.FOODIE) or other_guest.has_trait(Trait.FOODIE)) and _room_has_machine(room, StationGrid.Machine.DINING):
+		if (has_trait(Trait.FOODIE) or other_guest.has_trait(Trait.FOODIE)) and _room_has_machine(room, StationGrid.Machine.BASIC_TABLE):
 			chance += 0.1
 	chance += float(opinion_of(partner) + partner.opinion_of(self)) * 0.5 * OPINION_CHAT_ODDS_PER_POINT
 	return clampf(chance, 0.05, 0.95)

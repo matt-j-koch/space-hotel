@@ -453,7 +453,7 @@ func _fire_vip() -> bool:
 ## A dining room with at least one guest currently in it.
 func _dining_room_with_guests() -> RoomMap.Room:
 	for c in _grid.machine_cells():
-		if _grid.get_machine(c) != StationGrid.Machine.DINING:
+		if _grid.get_machine(c) != StationGrid.Machine.BASIC_TABLE:
 			continue
 		var room := _rooms.room_at(c)
 		if room == null:

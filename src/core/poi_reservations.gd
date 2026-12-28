@@ -2,7 +2,7 @@ class_name PoiReservations
 extends RefCounted
 ## Shared by every guest. One claim per POI and one claim per stopping tile.
 ##
-## A POI is a facility tile: one BED, DINING or entertainment cell.
+## A POI is a facility tile: one BED, BASIC_TABLE or entertainment cell.
 ## A stopping tile is any tile a guest is heading for, using, or standing
 ## on while idle. Guests may still *walk through* a tile another guest
 ## claimed - only stopping there is exclusive - so this does not touch

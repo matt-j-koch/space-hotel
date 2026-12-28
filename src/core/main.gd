@@ -171,7 +171,7 @@ const TIER_MACHINES := {
 	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.SUIT_RACK],
 	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE],
 	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING, StationGrid.Machine.LIFE_SUPPORT_MK_II],
-	"dining_1": [StationGrid.Machine.DINING, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
+	"dining_1": [StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
 	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH, StationGrid.Machine.REFRIGERATOR],
 	"dining_3": [StationGrid.Machine.GOURMET_KITCHEN, StationGrid.Machine.ELEGANT_TABLE, StationGrid.Machine.ELEGANT_CHAIR],
 	"hotel_1": [StationGrid.Machine.BED],

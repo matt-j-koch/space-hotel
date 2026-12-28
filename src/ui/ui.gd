@@ -158,7 +158,7 @@ const VIEW_NAMES: Array[String] = [
 const GUIDE_SECTIONS: Array = [
 	["Getting started", """You have inherited a derelict station and a small crew. Restore it into a waystation travellers will pay to use.
 
-Guests only come for services you actually offer. A fresh station draws nobody until it can feed someone — build a dining table and the first shuttles will dock. From there the loop is simple to state and harder to run: guests pay for food, beds and entertainment; happy guests leave good reviews; good reviews bring more guests. Wages, repairs and expansion are what the money is for.
+Guests only come for services you actually offer. A fresh station draws nobody until it can feed someone — build a basic table and the first shuttles will dock. From there the loop is simple to state and harder to run: guests pay for food, beds and entertainment; happy guests leave good reviews; good reviews bring more guests. Wages, repairs and expansion are what the money is for.
 
 Watch three things in the top bar: credits, reputation and power. If the credits run dry, staff go unpaid and quit. If power runs short, machines shut down — life support is served first, staffbots last. The Ledger button under Menu keeps lifetime totals: earnings and expenses by kind, guest visits, events, and the station's size and most expensive room.
 
