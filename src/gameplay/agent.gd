@@ -149,6 +149,7 @@ const SHOUT_GLYPHS := {
 	"Help! Starving!": "skull",
 	"Enough!": "angry",
 	"Get out!": "angry",
+	"Ow! Mousetrap!": "angry",  # glyph only overhead, never words (Matt, 2026-12-27)
 }
 
 ## Need decay is piecewise, RimWorld-style (Matt, 2026-12-09):

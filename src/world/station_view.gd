@@ -20,7 +20,7 @@ signal overlay_changed(mode: int)
 
 const TILE_SIZE := 32
 
-enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
+enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
 
 ## Build prices, in credits. Starting credits (150, see main.gd) are
 ## set so the first fixtures fit: the starter station already has
@@ -86,7 +86,11 @@ const MACHINE_COST := {
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: 120,
 	StationGrid.Machine.TRASHCAN: 10,  # Matt, 2026-12-16
 	StationGrid.Machine.COFFEE: 15,  # Skipper pick 2026-12-26: like vending/holo-chess/rec console; free to use and refill
+	StationGrid.Machine.CAT_BED: 10,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
+	StationGrid.Machine.MOUSETRAP: 5,  # Skipper pick 2026-12-27, Basics II (Matt's licence pick)
+	StationGrid.Machine.CAT_TOY: 5,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
 }
+const CLOCK_COST := 15  # Skipper pick 2026-12-27, Basics II wall decor (Matt to ratify); posters/bar signs stay free test decor
 const WINDOW_COST := 2  # converting an existing external wall into a window (the wall itself cost 2cr to build)
 const VENT_COST := 2  # converting an existing wall into a vent (the wall itself cost 2cr to build)
 ## A floor variant is a finish on a floor tile that is already
@@ -155,6 +159,9 @@ const TOOL_FIXTURE := {
 	Tool.VERY_LARGE_FUEL_TANK: StationGrid.Machine.VERY_LARGE_FUEL_TANK,
 	Tool.TRASHCAN: StationGrid.Machine.TRASHCAN,
 	Tool.COFFEE: StationGrid.Machine.COFFEE,
+	Tool.CAT_BED: StationGrid.Machine.CAT_BED,
+	Tool.MOUSETRAP: StationGrid.Machine.MOUSETRAP,
+	Tool.CAT_TOY: StationGrid.Machine.CAT_TOY,
 }
 ## Which floor variant each paint tool applies. The variant tools
 ## are NOT in TOOL_FIXTURE: they are tile tools, not machines.
@@ -215,6 +222,9 @@ const FIXTURE_LOOK := {
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: {"label": "FUEL", "color": Color("7f4f24")},
 	StationGrid.Machine.TRASHCAN: {"label": "BIN", "color": Color("6c757d")},
 	StationGrid.Machine.COFFEE: {"label": "COF", "color": Color("6f4e37")},
+	StationGrid.Machine.CAT_BED: {"label": "CAT", "color": Color("c9ada7")},
+	StationGrid.Machine.MOUSETRAP: {"label": "TRP", "color": Color("adb5bd")},
+	StationGrid.Machine.CAT_TOY: {"label": "TOY", "color": Color("ff8fab")},
 }
 
 ## Sprite per machine, when one exists: a single static PNG in
@@ -249,7 +259,11 @@ const MACHINE_TEXTURES := {
 	StationGrid.Machine.LARGE_FUEL_TANK: preload("res://assets/machines/large_fuel.png"),  # sheet: 128x128 static
 	StationGrid.Machine.TRASHCAN: preload("res://assets/machines/trashbin.png"),  # sheet: 32x32 static
 	StationGrid.Machine.COFFEE: preload("res://assets/machines/coffee_3.png"),  # full state; _draw_machines picks by cups left
+	StationGrid.Machine.CAT_BED: preload("res://assets/machines/cat_bed.png"),
+	StationGrid.Machine.MOUSETRAP: preload("res://assets/machines/mousetrap.png"),  # set frame; sprung frame drawn when worn if the strip carries one
+	StationGrid.Machine.CAT_TOY: preload("res://assets/machines/cat_toy.png"),
 }
+const CLOCK_TEXTURE: Texture2D = preload("res://assets/machines/clock.png")  # wall clock, south-face decor like posters (Matt, 2026-12-27)
 
 
 ## Connected-texture sheets (128x160, 16 masks + interior, the
@@ -543,6 +557,8 @@ static func tool_menu_icon(tool: int) -> Texture2D:
 			return POSTER_TEXTURES[0]
 		Tool.BARSIGN:
 			return _atlas_region(BARSIGN_TEXTURES[0], Rect2(0, 0, 64, TILE_SIZE))
+		Tool.CLOCK:
+			return _atlas_region(CLOCK_TEXTURE, Rect2(0, 0, TILE_SIZE, TILE_SIZE))
 		Tool.VENT:
 			return VENT_CLOSED_TEXTURE
 	if TOOL_FLOOR_VARIANT.has(tool):
@@ -773,6 +789,7 @@ var _barsign_variant := 0  # index into BARSIGN_TEXTURES, same rule
 ## Machine -> bool (true = unlocked). A machine absent from the
 ## dict was never gated and is always unlocked.
 var _machine_locks := {}
+var _tool_locks := {}  # Tool -> bool, for non-machine gated tools (wall clock decor, floor/wall variants)
 
 ## Economy hooks, set by Main in setup(). Main owns the credits;
 ## the view only asks to spend or refund, and never holds a balance.
@@ -1239,7 +1256,9 @@ func tool_cost(tool_id: int = -1) -> int:
 			return FLOOR_VARIANT_COST[t]
 		Tool.POLISHED_WALL:
 			return POLISHED_WALL_COST
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE:
+		Tool.CLOCK:
+			return CLOCK_COST
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY:
 			return MACHINE_COST[TOOL_FIXTURE[t]]
 	return 0
 
@@ -1295,7 +1314,14 @@ func set_machine_locks(locks: Dictionary) -> void:
 	request_redraw()
 
 
+func set_tool_locks(locks: Dictionary) -> void:
+	_tool_locks = locks.duplicate()
+	request_redraw()
+
+
 func _is_tool_locked(tool_id: int) -> bool:
+	if _tool_locks.has(tool_id):
+		return not bool(_tool_locks[tool_id])
 	if not TOOL_FIXTURE.has(tool_id):
 		return false
 	var fixture: int = TOOL_FIXTURE[tool_id]
@@ -1564,7 +1590,12 @@ func _apply(cell: Vector2i, is_press: bool) -> void:
 			grid.place_decor(cell, StationGrid.Decor.POSTER, _poster_variant, 1)
 		Tool.BARSIGN:
 			grid.place_decor(cell, StationGrid.Decor.BARSIGN, _barsign_variant, 2)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE:
+		Tool.CLOCK:
+			# Paid decor (unlike free poster/bar-sign test decor):
+			# charge only when the placement will land.
+			if grid.can_place_decor(cell, 1) and _try_spend(CLOCK_COST, "Wall clock"):
+				grid.place_decor(cell, StationGrid.Decor.CLOCK, 0, 1)
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY:
 			_place_machine(cell, TOOL_FIXTURE[tool])
 
 
@@ -1928,7 +1959,10 @@ func _erase(cell: Vector2i) -> void:
 		grid.remove_blueprint(anchor)
 		return
 	if grid.has_decor(cell):
-		grid.remove_decor(cell)  # free decor peels before the wall under it
+		var decor_anchor := grid.decor_anchor_for(cell)
+		if int(grid.decor_at(decor_anchor).get("kind", StationGrid.Decor.NONE)) == StationGrid.Decor.CLOCK:
+			_refund_amount(CLOCK_COST)
+		grid.remove_decor(cell)  # decor peels before the wall under it
 	elif grid.has_coffee(cell):
 		_refund_amount(MACHINE_COST[StationGrid.Machine.COFFEE])
 		grid.remove_coffee(cell)
@@ -2422,11 +2456,13 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			return grid.can_place_decor(anchor, 1)
 		Tool.BARSIGN:
 			return grid.can_place_decor(anchor, 2)
+		Tool.CLOCK:
+			return grid.can_place_decor(anchor, 1)
 		Tool.COFFEE:
 			return grid.in_bounds(anchor) and StationGrid.is_coffee_surface(grid.get_machine(anchor)) and not grid.has_coffee(anchor) and not grid.has_blueprint(anchor)
 		Tool.WALL_LIGHT:
 			return grid.in_bounds(anchor) and grid.get_tile(anchor) == StationGrid.Tile.FLOOR and not grid.has_wall_light(anchor) and not grid.has_blueprint(anchor) and grid.wall_light_has_wall(anchor)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY:
 			# A machine goes on free floor. Multi-tile fixtures
 			# check every footprint tile, so a sabacc table
 			# overlapping a wall or a machine shows red.
@@ -2485,8 +2521,10 @@ func _draw_placement_preview(canvas: CanvasItem) -> void:
 	# sprite is faded like a blueprint ghost, so the green/red
 	# validity tint still reads through it. Machines with no art
 	# keep the coloured rect only.
-	if tool == Tool.POSTER or tool == Tool.BARSIGN:
-		_draw_decor_sprite(canvas, _hover, StationGrid.Decor.POSTER if tool == Tool.POSTER else StationGrid.Decor.BARSIGN, _poster_variant if tool == Tool.POSTER else _barsign_variant, Color(1, 1, 1, 0.35))
+	if tool == Tool.POSTER or tool == Tool.BARSIGN or tool == Tool.CLOCK:
+		var decor_kind := StationGrid.Decor.CLOCK if tool == Tool.CLOCK else (StationGrid.Decor.POSTER if tool == Tool.POSTER else StationGrid.Decor.BARSIGN)
+		var decor_variant := 0 if tool == Tool.CLOCK else (_poster_variant if tool == Tool.POSTER else _barsign_variant)
+		_draw_decor_sprite(canvas, _hover, decor_kind, decor_variant, Color(1, 1, 1, 0.35))
 	elif tool == Tool.WINDOW:
 		var wr2 := Rect2(Vector2(_hover) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
 		var extra2: Array[Vector2i] = [_hover]
@@ -2582,6 +2620,8 @@ func _draw_decor_sprite(canvas: CanvasItem, anchor: Vector2i, kind: int, variant
 	if kind == StationGrid.Decor.POSTER:
 		var tex: Texture2D = POSTER_TEXTURES[variant % POSTER_TEXTURES.size()]
 		canvas.draw_texture_rect(tex, Rect2(origin, Vector2(TILE_SIZE, TILE_SIZE)), false, modulate)
+	elif kind == StationGrid.Decor.CLOCK:
+		canvas.draw_texture_rect_region(CLOCK_TEXTURE, Rect2(origin, Vector2(TILE_SIZE, TILE_SIZE)), Rect2(0, 0, TILE_SIZE, TILE_SIZE), modulate)
 	elif kind == StationGrid.Decor.BARSIGN:
 		var tex2: Texture2D = BARSIGN_TEXTURES[variant % BARSIGN_TEXTURES.size()]
 		var frames := maxi(1, int(tex2.get_width()) / 64)
@@ -3672,6 +3712,17 @@ func _machine_has_art(machine: int) -> bool:
 ## phase, so a ghost already animates at the phase the built
 ## machine will keep.
 func _draw_machine_art(canvas: CanvasItem, machine: int, facing: int, rect: Rect2, modulate: Color, is_on: bool, cell: Vector2i) -> void:
+	if machine == StationGrid.Machine.MOUSETRAP:
+		# Set/sprung strip when the art carries both frames
+		# (frame 0 set, frame 1 sprung); a single-frame sprite
+		# draws whole and the worn border marks it sprung.
+		var trap_tex: Texture2D = MACHINE_TEXTURES[machine]
+		if trap_tex.get_width() >= TILE_SIZE * 2:
+			var trap_frame := 1 if grid != null and grid.is_worn(cell) else 0
+			canvas.draw_texture_rect_region(trap_tex, rect, Rect2(trap_frame * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE), modulate)
+		else:
+			canvas.draw_texture_rect(trap_tex, rect, false, modulate)
+		return
 	if machine == StationGrid.Machine.WALL_LIGHT and facing >= 0 and facing < 4:
 		# Seat the fixture on the wall face (placed, ghost and
 		# preview all pass through here, so they agree).

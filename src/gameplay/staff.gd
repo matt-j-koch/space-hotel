@@ -639,6 +639,10 @@ func _work_time(kind: String, cell: Vector2i = NONE_CELL) -> float:
 	var skill := _skill_for_job(kind)
 	if skill >= 0:
 		time *= skill_time_multiplier(skill)
+	# Wall clock (Matt, 2026-12-27): jobs in a room with a clock
+	# on its north wall run 5% faster, cap one clock counting.
+	# Sampled at work start from the job's cell room; bots too.
+	time *= _clock_work_multiplier(cell)
 	# A staffbot has no trait: it works at the plain skill-3 pace,
 	# no Workaholic speed-up, no Slacker slow-down.
 	if is_bot:
@@ -657,6 +661,22 @@ func _work_time(kind: String, cell: Vector2i = NONE_CELL) -> float:
 	if kind in ["repair", "fix", "clean", "cook", "bartend", "build", "refill"]:
 		dark = dark_work_multiplier_for(fixture_brightness())
 	return time * need_work_multiplier() * dark
+
+
+const CLOCK_WORK_MULTIPLIER := 0.95  # wall clock room: jobs 5% faster (Matt, 2026-12-27)
+
+
+## 0.95 when the job cell's room has a wall clock, else 1.0.
+func _clock_work_multiplier(cell: Vector2i) -> float:
+	if _grid == null or _rooms == null or cell == NONE_CELL:
+		return 1.0
+	var room := _rooms.room_at(cell)
+	if room == null:
+		# Job cell on a wall/machine edge: the worker's room.
+		room = _rooms.room_at(_current_cell)
+	if room == null:
+		return 1.0
+	return CLOCK_WORK_MULTIPLIER if _grid.clock_serves_cells(room.cells) else 1.0
 
 
 ## The skill a job kind uses, or -1 when the kind has no skill

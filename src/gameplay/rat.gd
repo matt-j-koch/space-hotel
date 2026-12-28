@@ -138,6 +138,12 @@ func _physics_process(delta: float) -> void:
 	_tick_air_and_health(delta)
 	if state == State.DEAD:
 		return
+	# Mousetrap (Matt, 2026-12-27): pathing over a set trap
+	# springs it and kills the rat; a sprung trap is safe.
+	if _grid.spring_mousetrap(_current_cell):
+		health = 0.0
+		_die()
+		return
 	_tick_eating(delta)
 	_tick_breath_check(delta)
 	match state:

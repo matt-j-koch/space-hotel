@@ -193,6 +193,10 @@ const MENU_TOOLS: Array = [
 	[StationView.Tool.COFFEE, "Coffee machine", "-"],
 	[StationView.Tool.POSTER, "Poster", "-"],
 	[StationView.Tool.BARSIGN, "Bar sign", "-"],
+	[StationView.Tool.CLOCK, "Wall clock", "-"],
+	[StationView.Tool.CAT_BED, "Cat bed", "-"],
+	[StationView.Tool.MOUSETRAP, "Mousetrap", "-"],
+	[StationView.Tool.CAT_TOY, "Cat toy", "-"],
 ]
 
 # Building-tab categories (Matt, 2026-12-15): [header, tools in
@@ -252,7 +256,8 @@ const MENU_CATEGORIES: Array = [
 		StationView.Tool.FERN, StationView.Tool.FOUNTAIN,
 		StationView.Tool.TOILET, StationView.Tool.SHOWER,
 		StationView.Tool.TRASHCAN,
-		StationView.Tool.POSTER, StationView.Tool.BARSIGN,
+		StationView.Tool.POSTER, StationView.Tool.BARSIGN, StationView.Tool.CLOCK,
+		StationView.Tool.CAT_BED, StationView.Tool.MOUSETRAP, StationView.Tool.CAT_TOY,
 	]],
 ]
 

@@ -169,7 +169,7 @@ const TIER_LABELS := {
 ##   Extras I: fern, fountain, polished wall
 const TIER_MACHINES := {
 	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.SUIT_RACK],
-	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE],
+	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE, StationGrid.Machine.CAT_BED, StationGrid.Machine.MOUSETRAP, StationGrid.Machine.CAT_TOY],  # cat bed/mousetrap/cat toy Basics II (Matt, 2026-12-27; mousetrap his pick, bed/toy Skipper)
 	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING, StationGrid.Machine.LIFE_SUPPORT_MK_II],
 	"dining_1": [StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
 	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH, StationGrid.Machine.REFRIGERATOR],
@@ -725,6 +725,7 @@ func _ready() -> void:
 	_tool_tier[StationView.Tool.LAMINATED_FLOOR] = "liquor_3"
 	_tool_tier[StationView.Tool.REINFORCED_FLOOR] = "fuel_3"
 	_tool_tier[StationView.Tool.POLISHED_WALL] = "extras_1"
+	_tool_tier[StationView.Tool.CLOCK] = "basics_2"  # wall clock decor, Basics II (Skipper pick, Matt 2026-12-27)
 	_push_machine_locks()
 	# The view draws approaching raider ships from this list (same
 	# Array object, so it sees Main advance them every frame).
@@ -1856,8 +1857,12 @@ func _push_machine_locks() -> void:
 	var locks := {}
 	for m in _machine_tier.keys():
 		locks[m] = _licences_owned.has(_machine_tier[m])
+	var tool_locks := {}
+	for t in _tool_tier.keys():
+		tool_locks[t] = _licences_owned.has(_tool_tier[t])
 	if _view != null:
 		_view.set_machine_locks(locks)
+		_view.set_tool_locks(tool_locks)
 
 
 ## A machine is unlocked when it has no tier, or its tier licence

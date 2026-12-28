@@ -466,6 +466,8 @@ var _pet_cat: Cat = null  # the cat this guest is petting, if any
 var _pet_timer := 0.0  # seconds spent in the current pet
 var _pet_duration := 4.0  # how long this pet lasts (3-5s, rolled at the start)
 var _pet_cooldown := 0.0  # seconds until this guest can pet again
+var _sleeping_cat_cooldown := 0.0  # seconds until seeing a sleeping cat pays again (once a day)
+var _sleeping_cat_timer := 0.0  # 1s scan cadence for the sleeping-cat sighting
 var _shuttles = null  # ShuttleSystem, passed in setup(): where shuttles are docked, for departures
 var _fixture_brightness: Callable  # StationView.fixture_brightness_at, passed in setup() by Main: fixture-only brightness at a cell for the dark-room malus, sampled at use completion. Invalid (tests / no view) means no malus
 var shuttle_id := 0  # the shuttle this guest arrived on; 0 means none (their own shuttle is preferred when leaving)
@@ -1131,6 +1133,11 @@ func _physics_process(delta: float) -> void:
 	_tick_raiders(delta)
 	_tick_greenhouse(delta)
 	_tick_personalities(delta)
+	_tick_mousetrap()
+	if state == State.DEAD:
+		queue_redraw()
+		return
+	_tick_sleeping_cat(delta)
 	_time_here += delta
 	_pet_cooldown = maxf(0.0, _pet_cooldown - delta)
 	# Time spent trying to leave without reaching an airlock: past
@@ -3938,6 +3945,42 @@ func _apply_conversation_effect(rec_change: float, sat_change: float) -> void:
 	_add_satisfaction(sat_change, SAT_REASON_CONVERSATION, "Great chat" if sat_change >= 0.0 else "Awkward silence")
 
 
+## Mousetrap (Matt, 2026-12-27): stepping on a set trap springs
+## it, 5 HP and -3 satisfaction, glyph bubble only — no shout
+## words overhead. Staff/trader/cats never trigger it (only
+## guests and rats check). Checked every tick on the guest's
+## cell, so walking over it mid-path counts.
+func _tick_mousetrap() -> void:
+	if state == State.DEAD:
+		return
+	if _grid.spring_mousetrap(_current_cell):
+		_add_satisfaction(-3.0, SAT_REASON_PERSONALITY, "Stepped on a mousetrap")
+		say("Ow! Mousetrap!")
+		take_damage(5.0, "Killed by a mousetrap")
+
+
+## Seeing a cat asleep in its bed: +1 satisfaction, once per
+## guest per day (600s), same room. 1s scan, cats are few.
+func _tick_sleeping_cat(delta: float) -> void:
+	_sleeping_cat_cooldown = maxf(0.0, _sleeping_cat_cooldown - delta)
+	_sleeping_cat_timer -= delta
+	if _sleeping_cat_timer > 0.0 or _sleeping_cat_cooldown > 0.0:
+		return
+	_sleeping_cat_timer = 1.0
+	var my_room := _rooms.room_at(_current_cell)
+	if my_room == null:
+		return
+	for cat in get_tree().get_nodes_in_group("cats"):
+		if not cat.is_alive() or not cat.is_sleeping():
+			continue
+		var cat_room := _rooms.room_at(cat.current_cell())
+		if cat_room == null or cat_room.id != my_room.id:
+			continue
+		_add_satisfaction(1.0, SAT_REASON_PET, "Sleeping cat")
+		_sleeping_cat_cooldown = 600.0
+		return
+
+
 # --- Petting ---------------------------------------------------------------
 #
 # Petting a cat works the same way conversations do: an idle guest
@@ -3959,7 +4002,7 @@ func _apply_conversation_effect(rec_change: float, sat_change: float) -> void:
 func _try_start_petting() -> bool:
 	if _pet_cooldown > 0.0:
 		return false
-	if _grid.get_machine(_current_cell) != StationGrid.Machine.NONE:
+	if _grid.get_machine(_current_cell) != StationGrid.Machine.NONE and not StationGrid.is_floor_item(_grid.get_machine(_current_cell)):
 		return false
 	var my_room := _rooms.room_at(_current_cell)
 	if my_room == null or my_room.is_airlock:
@@ -4015,8 +4058,15 @@ func _finish_petting() -> void:
 		return
 	var rec := _need_value("recreation")
 	_set_need("recreation", clampf(rec + PET_REC, 0.0, 100.0))
-	_add_satisfaction(PET_SAT, SAT_REASON_PET, "Petted a cat")
-	thought = "Petted a cat!"
+	if cat.carrying_toy():
+		# Playing with the cat's toy (Matt, 2026-12-27): +3
+		# instead of the pet's +2, and the cat drops the toy.
+		_add_satisfaction(3.0, SAT_REASON_PET, "Played with the cat")
+		thought = "Played with the cat!"
+		cat.drop_toy_near(_current_cell)
+	else:
+		_add_satisfaction(PET_SAT, SAT_REASON_PET, "Petted a cat")
+		thought = "Petted a cat!"
 	_chat_outcome_glyph = "cat"  # cat bubble over the petter (Matt, 2026-12-22)
 	_chat_outcome_timer = CHAT_OUTCOME_TIME
 	_redraw_chat_bubble()

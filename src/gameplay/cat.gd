@@ -35,7 +35,19 @@ const DIRS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector
 ## _draw_agent_sprite flips it when the cat moves left or down.
 const CAT_TEXTURE: Texture2D = preload("res://assets/agents/cat.png")
 
-enum State { WANDER, HUNTING, FLEEING, PETTING, DEAD }
+enum State { WANDER, HUNTING, FLEEING, PETTING, DEAD, SLEEPING }
+## Cat bed / toy (Matt, 2026-12-27): sleep 4 game hours in a
+## cat bed (25s per game hour), then rat detection boosted for
+## 20 game hours. Detection radius is new with the boost —
+## before, a cat sensed the nearest reachable rat station-wide;
+## base 12 tiles, boosted 30 (Skipper picks, Matt to tune).
+## Hunt speed/catch unchanged (already instant on the tile).
+const BED_SLEEP_TIME := 4.0 * 25.0
+const DETECTION_BOOST_TIME := 20.0 * 25.0
+const DETECTION_RADIUS := 12
+const DETECTION_RADIUS_BOOSTED := 30
+const TOY_CARRY_TIME_MIN := 20.0
+const TOY_CARRY_TIME_MAX := 40.0
 
 var health := MAX_HEALTH
 var state: int = State.WANDER
@@ -63,6 +75,12 @@ var _breath_sig := ""
 var _petter: Node2D = null  # the guest or staff member petting this cat, null when not being pet
 var _pet_timer := 0.0
 var _pet_duration := 4.0
+var _sleep_timer := 0.0  # seconds left of the 4-game-hour bed sleep
+var _boost_timer := 0.0  # seconds left of the 20-game-hour detection boost
+var _goal_kind := ""  # "bed" | "toy" while walking to one in WANDER
+var _goal_cell := Vector2i(-1, -1)
+var _carrying_toy := false
+var _toy_timer := 0.0  # seconds until the carried toy is dropped
 
 
 func setup(station_grid: StationGrid, room_map: RoomMap) -> void:
@@ -109,8 +127,18 @@ func activity_text() -> String:
 			return "Hunting a rat"
 		State.FLEEING:
 			return "Fleeing"
+		State.SLEEPING:
+			_sleep_timer -= delta
+			if _sleep_timer <= 0.0:
+				# Full 4 game hours slept: detection boost for
+				# the next 20 game hours (Matt, 2026-12-27).
+				_boost_timer = DETECTION_BOOST_TIME
+				state = State.WANDER
+				_wander_timer = 0.0
 		State.PETTING:
 			return "Being pet"
+		State.SLEEPING:
+			return "Sleeping in a cat bed"
 		State.DEAD:
 			return "Dead"
 	return "Wandering"
@@ -154,7 +182,15 @@ func _physics_process(delta: float) -> void:
 	if cell != _current_cell and _grid.in_bounds(cell):
 		_current_cell = cell
 	_tick_air_and_health(delta)
+	if state == State.DEAD:
+		return
 	_tick_breath_check(delta)
+	if _boost_timer > 0.0 and state != State.SLEEPING:
+		_boost_timer = maxf(0.0, _boost_timer - delta)
+	if _carrying_toy and state == State.WANDER:
+		_toy_timer -= delta
+		if _toy_timer <= 0.0:
+			drop_toy_near(_current_cell)
 	match state:
 		State.WANDER:
 			_wander_timer -= delta
@@ -241,6 +277,22 @@ func _move_along_path(delta: float) -> void:
 
 func _arrive() -> void:
 	_path.clear()
+	if state == State.WANDER and _goal_kind == "bed":
+		_goal_kind = ""
+		if _grid.get_machine(_current_cell) == StationGrid.Machine.CAT_BED:
+			state = State.SLEEPING
+			_sleep_timer = BED_SLEEP_TIME
+			return
+		_wander_timer = 0.0
+		return
+	if state == State.WANDER and _goal_kind == "toy":
+		_goal_kind = ""
+		if _grid.get_machine(_current_cell) == StationGrid.Machine.CAT_TOY and not _carrying_toy:
+			_grid.remove_machine(_current_cell)
+			_carrying_toy = true
+			_toy_timer = randf_range(TOY_CARRY_TIME_MIN, TOY_CARRY_TIME_MAX)
+		_wander_timer = 0.0
+		return
 	if state == State.FLEEING:
 		state = State.WANDER
 		_wander_timer = randf_range(1.0, 3.0)
@@ -264,6 +316,10 @@ func _decide() -> void:
 	else:
 		_hunt_rat = null
 		state = State.WANDER
+		if not is_for_sale and _boost_timer <= 0.0 and _try_go_to_bed():
+			return
+		if not is_for_sale and not _carrying_toy and randf() < 0.5 and _try_go_to_toy():
+			return
 		_pick_wander_target()
 
 
@@ -285,6 +341,9 @@ func _nearest_huntable_rat() -> Rat:
 	for rat in rats:
 		var r: Rat = rat
 		if not r.is_alive():
+			continue
+		var dist: int = absi(r.current_cell().x - _current_cell.x) + absi(r.current_cell().y - _current_cell.y)
+		if dist > detection_radius():
 			continue
 		if my_room != null:
 			var rat_room := _rooms.room_at(r.current_cell())
@@ -339,6 +398,72 @@ func _try_catch_rat() -> void:
 		return
 
 
+## Current rat-detection radius in tiles (Manhattan).
+func detection_radius() -> int:
+	return DETECTION_RADIUS_BOOSTED if _boost_timer > 0.0 else DETECTION_RADIUS
+
+
+func is_sleeping() -> bool:
+	return state == State.SLEEPING
+
+
+func carrying_toy() -> bool:
+	return _carrying_toy
+
+
+## Drop the carried toy on `cell` or the nearest free floor
+## beside it. Keeps carrying when nowhere free (retry later).
+func drop_toy_near(cell: Vector2i) -> bool:
+	if not _carrying_toy:
+		return false
+	for c in [cell, cell + Vector2i.UP, cell + Vector2i.DOWN, cell + Vector2i.LEFT, cell + Vector2i.RIGHT]:
+		if _grid.in_bounds(c) and _grid.get_tile(c) == StationGrid.Tile.FLOOR and _grid.get_machine(c) == StationGrid.Machine.NONE and not _grid.has_blueprint(c):
+			if _grid.place_machine(c, StationGrid.Machine.CAT_TOY):
+				_carrying_toy = false
+				return true
+	_toy_timer = 5.0
+	return false
+
+
+func _try_go_to_bed() -> bool:
+	for bed in _grid.machine_anchors_of_type(StationGrid.Machine.CAT_BED):
+		var occupied := false
+		for other in get_tree().get_nodes_in_group("cats"):
+			if other != self and other.is_sleeping() and other.current_cell() == bed:
+				occupied = true
+				break
+		if occupied:
+			continue
+		var path := _path_to(bed)
+		if path.is_empty() and bed != _current_cell:
+			continue
+		_goal_kind = "bed"
+		_goal_cell = bed
+		_path = path
+		_path_index = 0
+		_wander_timer = 30.0
+		if bed == _current_cell:
+			_arrive()
+		return true
+	return false
+
+
+func _try_go_to_toy() -> bool:
+	for toy in _grid.machine_anchors_of_type(StationGrid.Machine.CAT_TOY):
+		var path := _path_to(toy)
+		if path.is_empty() and toy != _current_cell:
+			continue
+		_goal_kind = "toy"
+		_goal_cell = toy
+		_path = path
+		_path_index = 0
+		_wander_timer = 30.0
+		if toy == _current_cell:
+			_arrive()
+		return true
+	return false
+
+
 func _pick_wander_target() -> void:
 	# A cat for sale wanders only inside its own room (the cargo
 	# dock): it never leaves the dock unless purchased.
@@ -351,7 +476,7 @@ func _pick_wander_target() -> void:
 			var c: Vector2i = my_room.cells[randi_range(0, my_room.cells.size() - 1)]
 			if c == _current_cell:
 				continue
-			if _grid.get_machine(c) != StationGrid.Machine.NONE:
+			if _grid.get_machine(c) != StationGrid.Machine.NONE and not StationGrid.is_floor_item(_grid.get_machine(c)):
 				continue
 			var path := _path_to(c)
 			if path.is_empty():
@@ -382,7 +507,7 @@ func _pick_wander_target() -> void:
 		# A cat never wanders onto a machine tile: machines are
 		# solid for it, so the path would fail anyway — skip the
 		# wasted attempt.
-		if _grid.get_machine(c) != StationGrid.Machine.NONE:
+		if _grid.get_machine(c) != StationGrid.Machine.NONE and not StationGrid.is_floor_item(_grid.get_machine(c)):
 			continue
 		var path := _path_to(c)
 		if path.is_empty():
@@ -419,7 +544,7 @@ func _nearest_breathable_cells() -> Array[Vector2i]:
 			if _grid.get_tile(c) != StationGrid.Tile.FLOOR:
 				continue
 			# Fleeing to empty floor, not onto a machine.
-			if _grid.get_machine(c) != StationGrid.Machine.NONE:
+			if _grid.get_machine(c) != StationGrid.Machine.NONE and not StationGrid.is_floor_item(_grid.get_machine(c)):
 				continue
 			if not _rooms.is_breathable(c):
 				continue
@@ -656,6 +781,11 @@ func _draw() -> void:
 	# The sprite is the read now, tinted only by the room light;
 	# a dead cat keeps the X over the sprite.
 	_draw_agent_sprite(CAT_TEXTURE)
+	if state == State.SLEEPING:
+		var zfont := ThemeDB.fallback_font
+		draw_string(zfont, Vector2(6, -12), "z z", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 1.0))
+	if _carrying_toy:
+		draw_circle(Vector2(10, 8), 4.0, Color("ff8fab"))
 	if state == State.DEAD:
 		var font := ThemeDB.fallback_font
 		draw_string(font, Vector2(-3, 3), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
