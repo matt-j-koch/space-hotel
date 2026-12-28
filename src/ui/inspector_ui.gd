@@ -15,16 +15,20 @@ extends CanvasLayer
 ## an intensity slider and an on/off button, read from Main.get_light()
 ## on every refresh, and it closes itself when the light is erased.
 ## People inspectors are tabbed (Matt, 2026-12-24, option A):
-## Overview (trait, thought, needs, wallet, HP, current job),
-## Social (full relationship list + recent interaction log with
-## opinion deltas), and a third tab by kind — Satisfaction for
-## guests (per-cause ledger), Work for staff/bots (skills, work
+## Overview (need bars, HP bar, trait, wallet, thought/action),
+## Social (one line per agent still aboard: relationship plus
+## their latest interaction), and a third tab by kind —
+## Satisfaction for guests (bar, net, per-cause ledger), Work
+## for staff/bots (skills two per row with bars, work
 ## speed, meal tier, last job; job priorities live on the
 ## Schedule tab), Shop for the trader. Bots have no opinion, so
 ## no Social tab. Raiders/rats/cats and room/light/fuel
 ## inspectors stay untabbed. Each open copy keeps its own tab.
 ## No section titles (Matt, 2026-12-20): personality, thought,
-## needs and wallet values stand alone, HP reads "100/100 HP".
+## needs and wallet values stand alone. Tab rework Matt,
+## 2026-12-28: Overview order above, HP/satisfaction/skill bars,
+## Social latest-interaction-per-aboard-agent only. Shop as-is.
+## Marker INSPECTOR_TABS_REWORK_2026_12_28.
 
 var _main: Node = null
 var _person_key: String = ""  # get_people() key of the agent this copy shows, or "light:x,y" for a light
@@ -167,19 +171,34 @@ func _need_bar(parent: Control, letter: String) -> ProgressBar:
 	return bar
 
 
+## Label + bar + number row (HP, satisfaction). Colour follows
+## the 0-100 level like need bars; caller passes percent.
+func _value_bar_row(parent: Control, label_text: String, bar_width: float) -> Dictionary:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	parent.add_child(row)
+	var tag := Label.new()
+	tag.text = label_text
+	tag.add_theme_font_size_override("font_size", 14)
+	row.add_child(tag)
+	var bar := ProgressBar.new()
+	bar.min_value = 0.0
+	bar.max_value = 100.0
+	bar.show_percentage = false
+	bar.custom_minimum_size = Vector2(bar_width, 12)
+	bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	NeedBarColors.set_need_value(bar, 0.0)
+	row.add_child(bar)
+	var value := Label.new()
+	value.add_theme_font_size_override("font_size", 14)
+	row.add_child(value)
+	return {"row": row, "bar": bar, "value": value}
+
+
 func _build_inspector() -> void:
 	var body: VBoxContainer = %InspectorContent
-	var personality := Label.new()
-	personality.add_theme_font_size_override("font_size", 14)
-	body.add_child(personality)
-	_insp["personality"] = personality
-	# Current thought (Matt, 2026-12-20): guests, staff, bots and
-	# the trader, live from the person record on every refresh.
-	var thought := Label.new()
-	thought.add_theme_font_size_override("font_size", 14)
-	thought.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(thought)
-	_insp["thought"] = thought
+	# Overview order (Matt, 2026-12-28): need bars, HP bar,
+	# trait(s), credits/spent/stay, thought/action.
 	var needs_row := HBoxContainer.new()
 	needs_row.add_theme_constant_override("separation", 8)
 	body.add_child(needs_row)
@@ -187,24 +206,74 @@ func _build_inspector() -> void:
 	_insp["hunger"] = _need_bar(needs_row, "H")
 	_insp["rec"] = _need_bar(needs_row, "F")
 	_insp["needs_row"] = needs_row
-	var sat := Label.new()
-	sat.add_theme_font_size_override("font_size", 14)
-	body.add_child(sat)
-	_insp["sat"] = sat
-	var ledger := Label.new()
-	ledger.add_theme_font_size_override("font_size", 14)
-	ledger.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.add_child(ledger)
-	_insp["ledger"] = ledger
+	var hp_parts := _value_bar_row(body, "HP", 180.0)
+	_insp["hp_row"] = hp_parts["row"]
+	_insp["hp_bar"] = hp_parts["bar"]
+	_insp["hp_value"] = hp_parts["value"]
+	var personality := Label.new()
+	personality.add_theme_font_size_override("font_size", 14)
+	body.add_child(personality)
+	_insp["personality"] = personality
 	var wallet := Label.new()
 	wallet.add_theme_font_size_override("font_size", 14)
 	body.add_child(wallet)
 	_insp["wallet"] = wallet
+	# Current thought/action: unchanged pending Matt's discussion
+	# on combining them (2026-12-28); thought then job line.
+	var thought := Label.new()
+	thought.add_theme_font_size_override("font_size", 14)
+	thought.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(thought)
+	_insp["thought"] = thought
 	var stats := Label.new()
 	stats.add_theme_font_size_override("font_size", 14)
 	stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.add_child(stats)
 	_insp["stats"] = stats
+	# Satisfaction tab: bar + number, Net line, log below.
+	var sat_parts := _value_bar_row(body, "Satisfaction", 140.0)
+	_insp["sat_row"] = sat_parts["row"]
+	_insp["sat_bar"] = sat_parts["bar"]
+	_insp["sat"] = sat_parts["value"]
+	var sat_net := Label.new()
+	sat_net.add_theme_font_size_override("font_size", 14)
+	body.add_child(sat_net)
+	_insp["sat_net"] = sat_net
+	var ledger := Label.new()
+	ledger.add_theme_font_size_override("font_size", 14)
+	ledger.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(ledger)
+	_insp["ledger"] = ledger
+	# Work tab: skills two per row, bar + number each, then the
+	# last-job / work-speed / meal line.
+	var skills_grid := GridContainer.new()
+	skills_grid.columns = 2
+	skills_grid.add_theme_constant_override("h_separation", 12)
+	skills_grid.add_theme_constant_override("v_separation", 4)
+	body.add_child(skills_grid)
+	_insp["skills_grid"] = skills_grid
+	for skill_name in ["Soc", "Bld", "Rep", "Cook", "Cln", "Cmb"]:
+		var cell := HBoxContainer.new()
+		cell.add_theme_constant_override("separation", 6)
+		skills_grid.add_child(cell)
+		var tag := Label.new()
+		tag.text = skill_name
+		tag.custom_minimum_size = Vector2(36, 0)
+		tag.add_theme_font_size_override("font_size", 14)
+		cell.add_child(tag)
+		var bar := ProgressBar.new()
+		bar.min_value = 0.0
+		bar.max_value = 100.0  # value is level x 20, colour scale shared with need bars
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(72, 12)
+		bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		NeedBarColors.set_need_value(bar, 0.0)
+		cell.add_child(bar)
+		var value := Label.new()
+		value.add_theme_font_size_override("font_size", 14)
+		cell.add_child(value)
+		_insp["skill_bar_%s" % skill_name] = bar
+		_insp["skill_value_%s" % skill_name] = value
 	var work := Label.new()
 	work.add_theme_font_size_override("font_size", 14)
 	work.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -258,32 +327,24 @@ func _on_tab_pressed(tab_id: String) -> void:
 	refresh()
 
 
-## Social tab: full relationships + interaction log in one
-## scroll, so a long list never stretches the fixed panel.
+## Social tab (Matt, 2026-12-28): one line per agent still
+## aboard — relationship plus that agent's latest interaction —
+## in one scroll, so a long list never stretches the panel.
 func _build_social() -> void:
 	var body: VBoxContainer = %InspectorContent
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(0, 400)
 	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body.add_child(scroll)
-	body.move_child(scroll, 3)  # under tab bar, trait, thought
+	body.move_child(scroll, 1)  # directly under the tab bar
 	_insp["social_scroll"] = scroll
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 10)
-	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(rows)
 	var relationships := Label.new()
 	relationships.add_theme_font_size_override("font_size", 14)
 	relationships.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	relationships.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_child(relationships)
+	relationships.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(relationships)
 	_insp["relationships"] = relationships
-	var social_log := Label.new()
-	social_log.add_theme_font_size_override("font_size", 14)
-	social_log.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	social_log.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rows.add_child(social_log)
-	_insp["social_log"] = social_log
 
 
 ## Tab bar state for this kind; returns the effective tab.
@@ -564,8 +625,11 @@ func _refresh_fuel_machine() -> void:
 	%InspectorName.text = String(d["name"])
 	(_insp["personality"] as Label).visible = false
 	(_insp["needs_row"] as HBoxContainer).visible = false
-	(_insp["sat"] as Label).visible = false
+	(_insp["hp_row"] as HBoxContainer).visible = false
+	(_insp["sat_row"] as HBoxContainer).visible = false
+	(_insp["sat_net"] as Label).visible = false
 	(_insp["ledger"] as Label).visible = false
+	(_insp["skills_grid"] as GridContainer).visible = false
 	(_insp["wallet"] as Label).visible = false
 	(_insp["stats"] as Label).visible = false
 	(_insp["thought"] as Label).visible = false
@@ -629,28 +693,31 @@ func refresh() -> void:
 	if thought_label.visible:
 		var thought_text: String = String(d.get("thought", ""))
 		thought_label.text = thought_text if not thought_text.is_empty() else "—"
-	# Social tab: every relationship, best first, then the
-	# recent interaction log with opinion deltas.
+	# Social tab: one line per agent still aboard — tier, name,
+	# opinion value, then only their latest interaction. Both
+	# payloads are aboard-only (agent.gd); merge by other_id so
+	# a zero-opinion latest interaction still shows, and a
+	# relationship with no logged interaction shows alone.
 	(_insp["social_scroll"] as ScrollContainer).visible = tab == "social"
 	if tab == "social":
 		var rel_label: Label = _insp["relationships"] as Label
-		var rel_rows: Array = d.get("relationships", [])
-		if rel_rows.is_empty():
-			rel_label.text = "No relationships yet."
-		else:
-			var lines: Array[String] = []
-			for row in rel_rows:
-				lines.append("%s %s (%+d)" % [String(row["tier"]), String(row["name"]), int(row["value"])])
-			rel_label.text = "\n".join(lines)
-		var log_label: Label = _insp["social_log"] as Label
-		var log_rows: Array = d.get("social_log", [])
-		if log_rows.is_empty():
-			log_label.text = "No interactions yet."
-		else:
-			var log_lines: Array[String] = []
-			for row in log_rows:
-				log_lines.append("%+d %s — %s" % [int(row["delta"]), String(row["name"]), String(row["label"])])
-			log_label.text = "\n".join(log_lines)
+		var latest_by_id := {}
+		for row in d.get("social_log", []):
+			latest_by_id[int(row["other_id"])] = row
+		var seen := {}
+		var lines: Array[String] = []
+		for row in d.get("relationships", []):
+			var other_id := int(row["other_id"])
+			seen[other_id] = true
+			var line := "%s %s (%+d)" % [String(row["tier"]), String(row["name"]), int(row["value"])]
+			if latest_by_id.has(other_id):
+				var latest: Dictionary = latest_by_id[other_id]
+				line += " — %+d %s" % [int(latest["delta"]), String(latest["label"])]
+			lines.append(line)
+		for row in d.get("social_log", []):
+			if not seen.has(int(row["other_id"])):
+				lines.append("Neutral %s (0) — %+d %s" % [String(row["name"]), int(row["delta"]), String(row["label"])])
+		rel_label.text = "\n".join(lines) if not lines.is_empty() else "No relationships yet."
 	var needs_row: HBoxContainer = _insp["needs_row"] as HBoxContainer
 	needs_row.visible = overview and (kind == "guest" or kind == "staff" or kind == "trader")
 	if needs_row.visible:
@@ -660,15 +727,29 @@ func refresh() -> void:
 		NeedBarColors.set_need_value(_insp["rest"] as ProgressBar, float(d["rest"]), bool(d.get("rest_demanded", true)))
 		NeedBarColors.set_need_value(_insp["hunger"] as ProgressBar, float(d["hunger"]), bool(d.get("hunger_demanded", true)))
 		NeedBarColors.set_need_value(_insp["rec"] as ProgressBar, float(d["rec"]), bool(d.get("rec_demanded", true)))
-	var sat_label: Label = _insp["sat"] as Label
+	# HP bar (Matt, 2026-12-28): replaces the "72/100 HP" text
+	# on Overview and the untabbed kinds alike.
+	var hp_row: HBoxContainer = _insp["hp_row"] as HBoxContainer
+	hp_row.visible = overview
+	if hp_row.visible:
+		var max_hp: int = maxi(1, int(d["max_hp"]))
+		var hp_pct: float = 100.0 * float(d["hp"]) / float(max_hp)
+		NeedBarColors.set_need_value(_insp["hp_bar"] as ProgressBar, hp_pct)
+		(_insp["hp_value"] as Label).text = str(int(d["hp"]))
+	var sat_row: HBoxContainer = _insp["sat_row"] as HBoxContainer
+	var sat_net_label: Label = _insp["sat_net"] as Label
 	var ledger_label: Label = _insp["ledger"] as Label
 	if kind == "guest" and tab == "third":
-		sat_label.visible = true
+		sat_row.visible = true
+		sat_net_label.visible = true
 		ledger_label.visible = true
-		sat_label.text = "Satisfaction %d" % int(d["sat"])
+		NeedBarColors.set_need_value(_insp["sat_bar"] as ProgressBar, float(d["sat"]))
+		(_insp["sat"] as Label).text = str(int(d["sat"]))
+		sat_net_label.text = _sat_net_text(d.get("sat_ledger", {}))
 		ledger_label.text = _ledger_text(d.get("sat_ledger", {}), d.get("sat_recent", []))
 	else:
-		sat_label.visible = false
+		sat_row.visible = false
+		sat_net_label.visible = false
 		ledger_label.visible = false
 	var wallet_label: Label = _insp["wallet"] as Label
 	if overview and kind == "guest":
@@ -679,40 +760,41 @@ func refresh() -> void:
 		wallet_label.text = "%dcr · spent %dcr · leaves in %ds" % [int(d["wallet"]), int(d["spent"]), int(d["stay"])]
 	else:
 		wallet_label.visible = false
+	# Thought/action line: job/activity only now (HP is the bar
+	# above); combining thought and action is still Matt's open
+	# discussion, so both lines stay as they were.
 	var stats_label: Label = _insp["stats"] as Label
 	var work_label: Label = _insp["work"] as Label
+	var skills_grid: GridContainer = _insp["skills_grid"] as GridContainer
 	work_label.visible = false
-	if overview and (kind == "staff" or kind == "bot"):
+	skills_grid.visible = false
+	if overview and (kind == "staff" or kind == "bot" or kind == "trader" or kind == "cat"):
 		stats_label.visible = true
-		stats_label.text = "%d/%d HP\n%s" % [int(d["hp"]), int(d["max_hp"]), String(d["job"])]
-	elif overview and kind == "guest":
-		stats_label.visible = true
-		stats_label.text = "%d/%d HP" % [int(d["hp"]), int(d["max_hp"])]
+		stats_label.text = String(d["job"])
 	elif kind == "raider":
 		stats_label.visible = true
-		stats_label.text = "HP %d/%d · %s" % [int(d["hp"]), int(d["max_hp"]), String(d["detail"])]
-	elif kind == "rat":
-		stats_label.visible = true
-		stats_label.text = "HP %d/%d" % [int(d["hp"]), int(d["max_hp"])]
-	elif kind == "cat":
-		stats_label.visible = true
-		stats_label.text = "HP %d/%d\n%s" % [int(d["hp"]), int(d["max_hp"]), String(d["job"])]
-	elif overview and kind == "trader":
-		stats_label.visible = true
-		stats_label.text = "%d/%d HP\n%s" % [int(d["hp"]), int(d["max_hp"]), String(d["job"])]
+		stats_label.text = String(d["detail"])
 	else:
 		stats_label.visible = false
 	if tab == "third" and (kind == "staff" or kind == "bot"):
+		skills_grid.visible = true
+		var skills: Dictionary = d.get("skills", {})
+		for skill_name in ["Soc", "Bld", "Rep", "Cook", "Cln", "Cmb"]:
+			var level: int = int(skills.get(skill_name, 3))
+			NeedBarColors.set_need_value(_insp["skill_bar_%s" % skill_name] as ProgressBar, float(level) * 20.0)
+			(_insp["skill_value_%s" % skill_name] as Label).text = str(level)
 		work_label.visible = true
 		var last_job: String = String(d.get("last_job", ""))
 		if last_job.is_empty():
 			last_job = "—"
-		# Need work-speed multiplier + meal tier (Matt,
-		# 2026-12-15): staff only; a bot reads neither.
 		var work_line := ""
 		if kind == "staff":
 			work_line = "\nWork speed x%.2f · Eats: %s" % [float(d.get("work_mult", 1.0)), String(d.get("meal_tier_label", "Vending"))]
-		work_label.text = "%s\nLast job: %s%s" % [String(d["detail"]), last_job, work_line]
+		var detail_line := ""
+		var detail_text: String = String(d.get("detail", ""))
+		if detail_text.begins_with("Applicant") or detail_text == "For sale":
+			detail_line = detail_text + "\n"
+		work_label.text = "%sLast job: %s%s" % [detail_line, last_job, work_line]
 	# The trader's shop lives on its Shop tab.
 	_refresh_shop(d, kind == "trader" and tab == "third")
 
@@ -745,8 +827,11 @@ func _refresh_light() -> void:
 	%InspectorName.text = String(d["name"])
 	(_insp["personality"] as Label).visible = false
 	(_insp["needs_row"] as HBoxContainer).visible = false
-	(_insp["sat"] as Label).visible = false
+	(_insp["hp_row"] as HBoxContainer).visible = false
+	(_insp["sat_row"] as HBoxContainer).visible = false
+	(_insp["sat_net"] as Label).visible = false
 	(_insp["ledger"] as Label).visible = false
+	(_insp["skills_grid"] as GridContainer).visible = false
 	(_insp["wallet"] as Label).visible = false
 	(_insp["stats"] as Label).visible = false
 	(_insp["thought"] as Label).visible = false
@@ -836,19 +921,24 @@ func _refresh_shop(d: Dictionary, show_shop: bool) -> void:
 	(_insp["shop_empty"] as Label).visible = stock.is_empty()
 
 
+## Net satisfaction over the whole visit (its own line above
+## the log since Matt, 2026-12-28; recent entries are capped
+## in guest.gd, the ledger is not, so the net can cover more
+## than the log lines shown).
+func _sat_net_text(ledger: Dictionary) -> String:
+	var net := 0.0
+	for key in ledger.keys():
+		net += float(ledger[key])
+	return "Net %s%s this visit" % ["+" if net >= 0.0 else "", _sat_number(net)]
+
+
 ## RimWorld-style satisfaction list (Matt, 2026-12-21): the
-## recent entries newest first, each "+18 Kitchen meal", then
-## the net total over the whole visit from the per-label
-## ledger (recent entries are capped in guest.gd, the ledger
-## is not, so the net can cover more than the lines shown).
+## recent entries newest first, each "+18 Kitchen meal".
 ## Falls back to per-label subtotals, biggest first, if a
 ## record carries a ledger but no recent list.
 func _ledger_text(ledger: Dictionary, recent: Array) -> String:
 	if ledger.is_empty() and recent.is_empty():
 		return "No satisfaction changes yet."
-	var net := 0.0
-	for key in ledger.keys():
-		net += float(ledger[key])
 	var lines: Array = []
 	if not recent.is_empty():
 		var shown: Array = recent.slice(maxi(0, recent.size() - 12))
@@ -869,7 +959,6 @@ func _ledger_text(ledger: Dictionary, recent: Array) -> String:
 			lines.append("%s%s %s" % ["+" if v >= 0.0 else "", _sat_number(v), String(key)])
 	if lines.is_empty():
 		return "No satisfaction changes yet."
-	lines.append("Net %s%s this visit" % ["+" if net >= 0.0 else "", _sat_number(net)])
 	return "\n".join(lines)
 
 

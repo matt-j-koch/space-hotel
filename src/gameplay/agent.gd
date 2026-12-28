@@ -389,9 +389,9 @@ static var _opinion_daily := {}  # "kind:from_id:to_id" -> true, cleared at midn
 # Interaction log for the inspector Social tab (Matt, 2026-12-24):
 # agent_id -> Array of {other_id, other_name, delta, label}, oldest
 # first, capped. Names snapshot at record time (registry below,
-# fed by Main's people records and add_opinion_toward) so a log
-# line still names someone who has since departed; the live name
-# wins at read time when they are still aboard.
+# fed by Main's people records and add_opinion_toward); since
+# 2026-12-28 the Social tab shows only agents still aboard, so
+# the snapshot is stored but no longer displayed for departed.
 const OPINION_LOG_CAP := 20
 static var _opinion_log := {}
 static var _opinion_names := {}  # agent_id -> display name
@@ -484,8 +484,8 @@ static func opinion_tier_name(value: int) -> String:
 	return "Hostile"
 
 
-## Full relationship list for the inspector Social tab, as
-## [{name, value, tier}] sorted best first. names: id -> display
+## Relationship list for the inspector Social tab, as
+## [{other_id, name, value, tier}] sorted best first. names: id -> display
 ## name for agents currently aboard (Main builds it); entries
 ## whose other side is not aboard are skipped.
 static func relationships_for(agent_id_value: int, names: Dictionary) -> Array:
@@ -500,24 +500,28 @@ static func relationships_for(agent_id_value: int, names: Dictionary) -> Array:
 		var value := int(_opinions[key])
 		if value == 0:
 			continue
-		rows.append({"name": String(names[other_id]), "value": value, "tier": opinion_tier_name(value)})
+		rows.append({"other_id": other_id, "name": String(names[other_id]), "value": value, "tier": opinion_tier_name(value)})
 	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a["value"]) > int(b["value"]))
 	return rows
 
 
-## Recent interaction log for the Social tab, newest first, as
-## [{name, delta, label}]. Live name wins; the record-time
-## snapshot covers people who have since departed.
+## Latest interaction per other agent for the Social tab
+## (Matt, 2026-12-28): newest first, as [{other_id, name,
+## delta, label}], only for agents still aboard (names holds
+## the aboard set; departed agents' interactions drop out,
+## snapshot name no longer shown). One entry per other agent:
+## the first seen walking newest-to-oldest wins.
 static func social_log_for(agent_id_value: int, names: Dictionary) -> Array:
 	var entries: Array = _opinion_log.get(agent_id_value, [])
 	var out: Array = []
+	var seen := {}
 	for i in range(entries.size() - 1, -1, -1):
 		var entry: Dictionary = entries[i]
 		var other_id := int(entry.get("other_id", -1))
-		var display_name: String = String(names.get(other_id, String(entry.get("other_name", ""))))
-		if display_name.is_empty():
-			display_name = "Someone"
-		out.append({"name": display_name, "delta": int(entry.get("delta", 0)), "label": String(entry.get("label", ""))})
+		if seen.has(other_id) or not names.has(other_id):
+			continue
+		seen[other_id] = true
+		out.append({"other_id": other_id, "name": String(names[other_id]), "delta": int(entry.get("delta", 0)), "label": String(entry.get("label", ""))})
 	return out
 
 
