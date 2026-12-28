@@ -503,12 +503,15 @@ const BROKEN_WALL_FPS := 6.0
 ## tool's building-menu card, cropped from the same art the
 ## station draws — no separate icon set to keep in sync.
 ## Machines resolve through the same tables _draw_machine_art
-## uses, in the same priority: strip first cell, per-facing
-## wide sprite, on-state, tiling interior cell, single sprite.
-## Tile tools use their structure sprite; a wall uses the
-## horizontal-run cell (mask E|W) of its 47-state sheet.
-## Returns null only for NONE / unknown tools, and the card
-## then shows text alone.
+## uses, in the same priority: strip cell at the machine's
+## default facing, per-facing wide sprite, on-state, tiling
+## isolated-tile cell, single sprite. Tile tools use their
+## structure sprite; a wall uses the horizontal-run cell
+## (mask E|W) of its 47-state sheet; a tiling floor variant
+## (carpeted/casino sheets) uses its isolated-tile cell, the
+## single-sprite variants their whole sprite. Returns null
+## only for NONE / unknown tools, and the card then shows
+## text alone.
 static func tool_menu_icon(tool: int) -> Texture2D:
 	match tool:
 		Tool.FLOOR:
@@ -527,7 +530,14 @@ static func tool_menu_icon(tool: int) -> Texture2D:
 			return VENT_CLOSED_TEXTURE
 	if TOOL_FLOOR_VARIANT.has(tool):
 		var variant: int = TOOL_FLOOR_VARIANT[tool]
-		return FLOOR_VARIANT_TEXTURES.get(variant)
+		var variant_tex: Texture2D = FLOOR_VARIANT_TEXTURES.get(variant)
+		if variant_tex != null and _floor_variant_is_tiling(variant):
+			# A 128x160 connected sheet, not a sprite: the
+			# isolated-tile cell (mask 0), as one painted tile
+			# draws alone. Returning the sheet whole put the
+			# full sheet on the card (Matt, 2026-12-27).
+			return _atlas_region(variant_tex, Rect2(0, 0, TILE_SIZE, TILE_SIZE))
+		return variant_tex
 	if not TOOL_FIXTURE.has(tool):
 		return null
 	var machine: int = TOOL_FIXTURE[tool]
@@ -539,9 +549,7 @@ static func tool_menu_icon(tool: int) -> Texture2D:
 			tex = variants.get("on")
 		if tex == null:
 			return null
-		var cell_w := float(tex.get_width()) / float(maxi(1, int(strip.get("frames", 1))))
-		var cell_h := float(tex.get_height()) / float(maxi(1, int(strip.get("directions", 1))))
-		return _atlas_region(tex, Rect2(0, 0, cell_w, cell_h))
+		return _atlas_region(tex, _strip_icon_region(strip, tex, StationGrid.default_facing(machine)))
 	if MACHINE_FACING_TEXTURES.has(machine):
 		var facings: Array = MACHINE_FACING_TEXTURES[machine]
 		return facings[1]  # the wide (E) sprite reads best on a card
@@ -549,10 +557,41 @@ static func tool_menu_icon(tool: int) -> Texture2D:
 		var states: Dictionary = MACHINE_STATE_TEXTURES[machine]
 		return states.get("on")
 	if MACHINE_TILING_TEXTURES.has(machine):
-		# Interior cell (col 0, row 4) of the 128x160 sheet:
-		# the joined middle of a run, no edge trim.
-		return _atlas_region(MACHINE_TILING_TEXTURES[machine], Rect2(0, TILE_SIZE * 4, TILE_SIZE, TILE_SIZE))
+		# Isolated-tile cell (mask 0, col 0 row 0) of the
+		# 128x160 sheet: one table/bar tile as it draws alone,
+		# edge trim and all. The interior cell (0, 4) is the
+		# joined middle of a run and read as a plain slab.
+		return _atlas_region(MACHINE_TILING_TEXTURES[machine], Rect2(0, 0, TILE_SIZE, TILE_SIZE))
 	return MACHINE_TEXTURES.get(machine)
+
+
+## The one strip cell a building-menu card shows: the same cell
+## maths as _strip_frame_rect, so the icon is the sprite as it
+## draws in game. A one-axis strip lays its cells in a single
+## horizontal row — direction cells for a rotation strip
+## (chair, rec console, double bed: cell width is the texture
+## width over directions, full height), animation frames for
+## an animated strip — and only a both-axes strip is a grid.
+## Dividing width by frames and height by directions
+## unconditionally (the first cut) sliced a direction strip
+## into a full-width top sliver: the chair's sliver was
+## transparent, the rec console and double bed showed the
+## whole sheet squeezed (Matt, 2026-12-27). The column is the
+## machine's default facing, the orientation a fresh placement
+## draws; animated strips show frame 0.
+static func _strip_icon_region(strip: Dictionary, tex: Texture2D, facing: int) -> Rect2:
+	var directions: int = maxi(1, int(strip.get("directions", 1)))
+	var frames: int = maxi(1, int(strip.get("frames", 1)))
+	var size := tex.get_size()
+	if directions > 1 and frames > 1:
+		var grid_w := size.x / float(frames)
+		var grid_h := size.y / float(directions)
+		return Rect2(Vector2(0, facing * grid_h), Vector2(grid_w, grid_h))
+	if directions > 1:
+		var cell_w := size.x / float(directions)
+		return Rect2(Vector2(facing * cell_w, 0), Vector2(cell_w, size.y))
+	var frame_w := size.x / float(frames)
+	return Rect2(Vector2.ZERO, Vector2(frame_w, size.y))
 
 
 static func _atlas_region(tex: Texture2D, region: Rect2) -> Texture2D:
@@ -1947,7 +1986,7 @@ func _draw_floor_variant_texture(sheet: Texture2D, c: Vector2i, variant: int, r:
 ## from the Structure Sprites tab. Checkered is a single 32x32
 ## sprite, NOT a tiling sheet (Matt, 2026-12-08), and laminated
 ## and reinforced are single 32x32 sprites too.
-func _floor_variant_is_tiling(variant: int) -> bool:
+static func _floor_variant_is_tiling(variant: int) -> bool:
 	return variant == StationGrid.FloorVariant.CARPETED or variant == StationGrid.FloorVariant.CASINO
 
 
