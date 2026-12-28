@@ -2665,6 +2665,13 @@ func _sync_light_set(affected: Dictionary) -> void:
 		var a: Vector2i = anchor
 		if _is_light_source(a):
 			present[a] = true
+	# Bar signs are decor, not machines: their anchors join
+	# the same source set (a sign anchor is a wall tile, so it
+	# can never collide with a machine anchor on floor).
+	for anchor in grid.decor_anchors():
+		var a: Vector2i = anchor
+		if _is_light_source(a):
+			present[a] = true
 	for anchor in _light_cache.keys():
 		var a: Vector2i = anchor
 		if not present.has(a):
@@ -2684,18 +2691,25 @@ func _sync_light_states(affected: Dictionary) -> void:
 
 
 ## A light source is a light fixture (wall light, lamp —
-## player-set colour/intensity) or an emissive machine
-## (fixed faint colour, StationGrid.emission_color). Both
+## player-set colour/intensity), an emissive machine
+## (fixed faint colour, StationGrid.emission_color), or a
+## bar sign (neon in its variant's lettering colour,
+## StationGrid.barsign_light_color, Matt 2026-12-27). All
 ## feed the same cache/composite; only the colour, intensity
 ## and tile walk differ. Service-hours lights-follow never
-## switches emissives: they follow the machine's own
-## on/powered/worn state, like the glow off a screen.
+## switches emissives or signs: emissives follow the
+## machine's own on/powered/worn state, like the glow off a
+## screen, and a sign is free decor with no power or toggle —
+## always on while placed. The event light override likewise
+## recolours fixtures only; neon keeps its lettering colour.
 func _is_light_source(anchor: Vector2i) -> bool:
 	var machine := grid.get_machine(anchor)
-	return StationGrid.is_light_machine(machine) or StationGrid.is_emissive_machine(machine)
+	return StationGrid.is_light_machine(machine) or StationGrid.is_emissive_machine(machine) or grid.is_barsign(anchor)
 
 
 func _source_colour(anchor: Vector2i) -> Color:
+	if grid.is_barsign(anchor):
+		return grid.barsign_light_color(anchor)
 	var machine := grid.get_machine(anchor)
 	if StationGrid.is_emissive_machine(machine):
 		return StationGrid.emission_color(machine)
@@ -2703,19 +2717,35 @@ func _source_colour(anchor: Vector2i) -> Color:
 
 
 func _source_intensity(anchor: Vector2i) -> float:
+	if grid.is_barsign(anchor):
+		return StationGrid.BARSIGN_LIGHT_INTENSITY
 	if StationGrid.is_emissive_machine(grid.get_machine(anchor)):
 		return StationGrid.EMISSION_INTENSITY
 	return grid.light_intensity(anchor)
 
 
+## On/powered/worn for any source kind: a bar sign has none
+## of the three (no switch, no power draw, never wears), so
+## it reads on/powered/whole for as long as it is placed.
+func _source_on(anchor: Vector2i) -> bool:
+	return grid.is_barsign(anchor) or grid.is_machine_on(anchor)
+
+
+func _source_powered(anchor: Vector2i) -> bool:
+	return grid.is_barsign(anchor) or _power == null or _power.is_powered(anchor)
+
+
+func _source_worn(anchor: Vector2i) -> bool:
+	return not grid.is_barsign(anchor) and grid.is_worn(anchor)
+
+
 func _light_state_changed(anchor: Vector2i) -> bool:
 	var entry: Dictionary = _light_cache[anchor]
-	if bool(entry["on"]) != grid.is_machine_on(anchor):
+	if bool(entry["on"]) != _source_on(anchor):
 		return true
-	var powered := _power == null or _power.is_powered(anchor)
-	if bool(entry["powered"]) != powered:
+	if bool(entry["powered"]) != _source_powered(anchor):
 		return true
-	if bool(entry["worn"]) != grid.is_worn(anchor):
+	if bool(entry["worn"]) != _source_worn(anchor):
 		return true
 	var colour: Color = entry["colour"]
 	if colour != _source_colour(anchor):
@@ -2739,14 +2769,16 @@ func _recompute_light(anchor: Vector2i, affected: Dictionary) -> void:
 			var c: Vector2i = cell
 			affected[c] = true
 			_unindex_light_cell(anchor, c)
-	var on := grid.is_machine_on(anchor)
-	var powered := _power == null or _power.is_powered(anchor)
+	var on := _source_on(anchor)
+	var powered := _source_powered(anchor)
 	var lit: Dictionary = {}
 	# Worn emits nothing: a worn generator still reads powered
 	# (producers are powered while on), so gate worn explicitly
 	# to match the off sprite it now draws.
-	if on and powered and not grid.is_worn(anchor):
-		if StationGrid.is_emissive_machine(grid.get_machine(anchor)):
+	if on and powered and not _source_worn(anchor):
+		if grid.is_barsign(anchor):
+			lit = grid.barsign_light_tiles(anchor)
+		elif StationGrid.is_emissive_machine(grid.get_machine(anchor)):
 			lit = grid.emission_tiles(anchor)
 		else:
 			lit = grid.light_tiles(anchor)
@@ -2759,7 +2791,7 @@ func _recompute_light(anchor: Vector2i, affected: Dictionary) -> void:
 	_light_cache[anchor] = {
 		"on": on,
 		"powered": powered,
-		"worn": grid.is_worn(anchor),
+		"worn": _source_worn(anchor),
 		"colour": _source_colour(anchor),
 		"intensity": _source_intensity(anchor),
 		"lit": lit,
@@ -2901,17 +2933,19 @@ func _collect_lights() -> Dictionary:
 	var brightness: Dictionary = {}
 	var colour_sum: Dictionary = {}
 	var weight_sum: Dictionary = {}
-	for anchor in grid.machine_anchors():
+	for anchor in grid.machine_anchors() + grid.decor_anchors():
 		if not _is_light_source(anchor):
 			continue
-		if not grid.is_machine_on(anchor):
+		if not _source_on(anchor):
 			continue
-		if _power != null and not _power.is_powered(anchor):
+		if not _source_powered(anchor):
 			continue
-		if grid.is_worn(anchor):
+		if _source_worn(anchor):
 			continue
 		var lit: Dictionary
-		if StationGrid.is_emissive_machine(grid.get_machine(anchor)):
+		if grid.is_barsign(anchor):
+			lit = grid.barsign_light_tiles(anchor)
+		elif StationGrid.is_emissive_machine(grid.get_machine(anchor)):
 			lit = grid.emission_tiles(anchor)
 		else:
 			lit = grid.light_tiles(anchor)
@@ -3040,7 +3074,9 @@ func brightness_at(cell: Vector2i) -> float:
 
 
 ## Brightest FIXTURE light (wall light / lamp) reaching
-## `cell`, machine emission excluded (Matt, 2026-12-18:
+## `cell`, machine emission and bar-sign neon excluded
+## (a sign anchor is a wall tile with no machine, so the
+## is_light_machine filter drops it; Matt, 2026-12-18:
 ## the dark-room satisfaction malus keys on room lighting,
 ## and an emissive machine's own glow — peak
 ## EMISSION_INTENSITY 0.35, 0.2625 on the adjacent seat —

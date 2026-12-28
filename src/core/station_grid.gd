@@ -824,6 +824,27 @@ const EMISSION_COLOR_WHITE := Color(1.0, 1.0, 1.0)
 const EMISSION_COLOR_TURQUOISE := Color(0.1, 0.9, 0.85)
 const EMISSION_COLOR_LIME := Color(0.45, 1.0, 0.15)
 const EMISSION_COLOR_FIRE := Color(1.0, 0.55, 0.15)
+## Bar-sign neon (Matt, 2026-12-27): a placed sign is a light
+## source in its variant's lettering colour, sampled from the
+## sprites — 1 Maltese Falcon violet-blue, 2 JUICE orange,
+## 3 Le Café Silencieux pale lavender-white (white lettering;
+## the lavender pick keeps it distinct from a plain fixture),
+## 4 Neon Flamingo pink (dominant over the flamingo green).
+## Brighter and longer-ranged than machine emission (0.35/3)
+## so the colour pools on the floor in front of the sign, well
+## under a wall light (1.0/10). Free decor for now: no power
+## draw, no toggle, always on while placed. Like machine
+## emission it is glow, not room lighting — fixture_brightness_at
+## excludes it, so it never clears the dark-room malus alone.
+## Matt to tune.
+const BARSIGN_LIGHT_RANGE := 6
+const BARSIGN_LIGHT_INTENSITY := 0.55
+const BARSIGN_LIGHT_COLORS: Array[Color] = [
+	Color("583aaf"),  # 1 Maltese Falcon lettering
+	Color("ff9933"),  # 2 JUICE lettering
+	Color("b5aecf"),  # 3 Le Café Silencieux lavender-white
+	Color("e10597"),  # 4 Neon Flamingo pink
+]
 
 func light_color(c: Vector2i) -> Color:
 	return _light_color.get(machine_anchor(c), LIGHT_DEFAULT_COLOR)
@@ -1414,6 +1435,71 @@ func decor_at(anchor: Vector2i) -> Dictionary:
 
 func decor_anchors() -> Array:
 	return _decor.keys()
+
+
+## True when the decor anchored at `anchor` is a bar sign
+## (the neon light source; posters emit nothing).
+func is_barsign(anchor: Vector2i) -> bool:
+	return int(_decor.get(anchor, {}).get("kind", Decor.NONE)) == Decor.BARSIGN
+
+
+## Neon colour of the bar sign anchored at `anchor`, by its
+## variant (BARSIGN_LIGHT_COLORS). TRANSPARENT when the anchor
+## holds no sign.
+func barsign_light_color(anchor: Vector2i) -> Color:
+	if not is_barsign(anchor):
+		return Color.TRANSPARENT
+	var variant: int = int(_decor[anchor].get("variant", 0))
+	return BARSIGN_LIGHT_COLORS[variant % BARSIGN_LIGHT_COLORS.size()]
+
+
+## The tiles one bar sign's neon reaches, same shape as
+## light_tiles / emission_tiles (tile -> brightness) so the
+## view's lightmap cache treats it as a light source. The
+## sign hangs on the wall's south face, so the BFS seeds on
+## the floor cells immediately south of both covered tiles
+## at depth 0 — seeding the wall tiles themselves would leak
+## straight through the wall into the room behind. From the
+## seeds it walks light_passes tiles (floor, windows, space,
+## open doors) out to BARSIGN_LIGHT_RANGE, fading like the
+## other sources; it can still spill around a corner or
+## through an open door legitimately. The wall tiles borrow
+## the south floor's texel in the composite, so the sign's
+## own wall glows its colour. Returns empty when the anchor
+## holds no sign.
+func barsign_light_tiles(anchor: Vector2i) -> Dictionary:
+	var out := {}
+	if not is_barsign(anchor):
+		return out
+	var width: int = int(_decor[anchor].get("width", 2))
+	var seen := {}
+	var frontier: Array[Vector2i] = []
+	for i in width:
+		var seed := anchor + Vector2i(i, 1)
+		if in_bounds(seed) and light_passes(seed) and not seen.has(seed):
+			seen[seed] = 0
+			frontier.append(seed)
+	var depth := 0
+	while not frontier.is_empty() and depth <= BARSIGN_LIGHT_RANGE:
+		var next_frontier: Array[Vector2i] = []
+		for cell in frontier:
+			var d: int = seen[cell]
+			out[cell] = BARSIGN_LIGHT_INTENSITY * (1.0 - float(d) / float(BARSIGN_LIGHT_RANGE + 1))
+			if d >= BARSIGN_LIGHT_RANGE:
+				continue
+			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var n: Vector2i = cell + dir
+				if seen.has(n):
+					continue
+				if not in_bounds(n):
+					continue
+				if not light_passes(n):
+					continue
+				seen[n] = d + 1
+				next_frontier.append(n)
+		frontier = next_frontier
+		depth += 1
+	return out
 
 
 ## True when decor of `width` tiles could mount at `anchor`:
