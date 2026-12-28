@@ -783,6 +783,7 @@ var _give_refund: Callable
 var _painting := false
 var _erasing := false  # true while right mouse button is held
 var _last_cell := Vector2i.ZERO
+var _last_mouse_pos := Vector2.ZERO  # for sampling the erase drag path (see _pick_cell)
 var _hover := Vector2i(-1, -1)
 var _shuttles: ShuttleSystem  # docked shuttles, drawn in the space outside their airlock door
 var _approaching_raiders: Array = []  # Main's approaching raider ships (same Array object, so the view sees them advance); each has a "centre" pixel position to draw at
@@ -1385,7 +1386,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT or event.button_index == MOUSE_BUTTON_RIGHT:
 			if event.pressed:
-				_last_cell = _mouse_cell()
+				_last_mouse_pos = get_local_mouse_position()
+				# With no tool, the click picks what is rendered
+				# under the cursor (a wall light's offset sprite
+				# resolves to its floor cell); with a tool, the
+				# raw cell is the placement target.
+				_last_cell = _pick_cell(_last_mouse_pos) if tool == Tool.NONE else _mouse_cell()
 				# Right-click drops a selected tool; with no tool
 				# it erases instead (click or drag, as before).
 				if event.button_index == MOUSE_BUTTON_RIGHT:
@@ -1426,7 +1432,21 @@ func _unhandled_input(event: InputEvent) -> void:
 		if cell != _hover:
 			_hover = cell
 			request_redraw()
-		if _painting and cell != _last_cell:
+		if _painting and _erasing:
+			# Erase drag: sample the cursor path every 8px and
+			# pick each sample, so dragging across a wall
+			# light's rendered sprite erases the light, not the
+			# wall under the sprite, and fast drags skip
+			# nothing.
+			var pos := get_local_mouse_position()
+			var steps := maxi(1, int(ceil(_last_mouse_pos.distance_to(pos) / 8.0)))
+			for i in range(1, steps + 1):
+				var picked := _pick_cell(_last_mouse_pos.lerp(pos, float(i) / steps))
+				if picked != _last_cell:
+					_apply(picked, false)
+					_last_cell = picked
+			_last_mouse_pos = pos
+		elif _painting and cell != _last_cell:
 			# Fill in cells skipped by fast mouse movement.
 			for c in _cells_between(_last_cell, cell):
 				_apply(c, false)
@@ -1435,6 +1455,65 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _mouse_cell() -> Vector2i:
 	return Vector2i((get_local_mouse_position() / TILE_SIZE).floor())
+
+
+## The rect a wall light's sprite actually renders in: its
+## floor cell shifted by WALL_LIGHT_FACE_OFFSETS into the wall
+## face. _draw_machine_art applies the same offset, so picking
+## and drawing share one geometry (WALL_LIGHT_PICK_RECT).
+func _wall_light_render_rect(anchor: Vector2i, facing: int) -> Rect2:
+	var rect := Rect2(Vector2(anchor) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+	if facing >= 0 and facing < 4:
+		rect.position += WALL_LIGHT_FACE_OFFSETS[facing]
+	return rect
+
+
+## Resolve a cursor position to the cell a no-tool click acts
+## on (toggle/inspector/erase). A wall light renders offset
+## into the wall face, so a click on the rendered sprite — up
+## to 20px into the wall tile — must act on the light's floor
+## cell, not the wall under the sprite (Matt, 2026-12-27).
+## The light's own cell also still hits (the union of cell and
+## rendered rect), so clicking the floor it stands on keeps
+## working. Placed lights and wall-light blueprint ghosts
+## (drawn offset the same way) both resolve. When rects
+## overlap — corner lights, or a sprite over a neighbour's
+## cell — the nearest rendered centre wins. Everything else
+## picks its raw cell: posters/bar signs render exactly on
+## their wall tiles, so decor erase already maps 1:1 and
+## needs no offset resolution.
+func _pick_cell(pos: Vector2) -> Vector2i:
+	var cell := Vector2i((pos / TILE_SIZE).floor())
+	if grid == null:
+		return cell
+	var best := cell
+	var best_dist := INF
+	var seen: Array[Vector2i] = []
+	for dy in range(-1, 2):
+		for dx in range(-1, 2):
+			var c := cell + Vector2i(dx, dy)
+			var anchor := Vector2i(-1, -1)
+			var facing := -1
+			if grid.get_machine(c) == StationGrid.Machine.WALL_LIGHT:
+				anchor = grid.machine_anchor(c)
+				facing = grid.machine_facing(anchor)
+			else:
+				var bp_anchor := grid.blueprint_anchor_for(c)
+				if bp_anchor.x >= 0:
+					var bp := grid.blueprint_at(bp_anchor)
+					if int(bp.get("machine", StationGrid.Machine.NONE)) == StationGrid.Machine.WALL_LIGHT:
+						anchor = bp_anchor
+						facing = int(bp.get("facing", StationGrid.default_facing(StationGrid.Machine.WALL_LIGHT)))
+			if anchor.x < 0 or seen.has(anchor):
+				continue
+			seen.append(anchor)
+			var rect := _wall_light_render_rect(anchor, facing)
+			if rect.has_point(pos) or anchor == cell:
+				var dist := pos.distance_squared_to(rect.get_center())
+				if dist < best_dist:
+					best_dist = dist
+					best = anchor
+	return best
 
 
 ## Cells on a straight line from a (exclusive) to b (inclusive).
