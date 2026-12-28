@@ -40,12 +40,34 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_MIDDLE:
 				_dragging = event.pressed
 			MOUSE_BUTTON_WHEEL_UP:
-				_set_zoom(zoom.x * zoom_step)
+				if not _wheel_over_scrollable_ui():
+					_set_zoom(zoom.x * zoom_step)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				_set_zoom(zoom.x / zoom_step)
+				if not _wheel_over_scrollable_ui():
+					_set_zoom(zoom.x / zoom_step)
 	elif event is InputEventMouseMotion and _dragging:
 		position -= event.relative / zoom.x
 		camera_moved.emit()
+
+
+## SCROLLABLE_UI_OWNS_WHEEL (Matt, 2026-12-27): wheel over a
+## scrollable UI element scrolls that element, never the game.
+## _unhandled_input alone doesn't guarantee it: a ScrollContainer
+## at its limit (or with content that fits) lets the wheel fall
+## through, and child buttons/labels don't consume it either, so
+## the event reaches here and zooms. Walk the hovered control's
+## ancestry instead — that covers the build menu, People/Schedule
+## lists, inspector Social/Shop scrolls, Guide/hotkeys/ledger,
+## room-hours bars, and their scrollbars (children of the
+## container). The Events log is a RichTextLabel, scrollable in
+## its own right. Non-scrollable UI keeps zooming as before.
+func _wheel_over_scrollable_ui() -> bool:
+	var hovered := get_viewport().gui_get_hovered_control()
+	while hovered != null:
+		if hovered is ScrollContainer or (hovered is RichTextLabel and (hovered as RichTextLabel).scroll_active):
+			return true
+		hovered = hovered.get_parent() as Control
+	return false
 
 
 func _set_zoom(z: float) -> void:
