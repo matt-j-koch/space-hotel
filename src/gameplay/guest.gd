@@ -220,6 +220,9 @@ const SAT_REASON_PET := "pet"  # petting a cat
 const SAT_REASON_PERSONALITY := "personality"  # gunslinger kills, brawler bouts, high-roller sabacc aura
 const SAT_REASON_DARK := "dark"  # completed a machine use in a dark room (Matt, 2026-12-18)
 const SAT_REASON_HOTEL_REFUND := "hotel refund"
+const SAT_REASON_BUDGET := "budget"  # settled for a cheaper service to keep the reserve (Matt, 2026-12-28)
+const BUDGET_DOWNGRADE_PENALTY := 2.0  # forced downgrade only
+const DISTANCE_COST_DISCOUNTED := 0.5  # VIP/Foodie per tile vs DISTANCE_COST 1.5 (Matt, 2026-12-28)
 const SAT_RECENT_CAP := 12  # recent satisfaction entries kept for the inspector; older ones drop off (the per-label totals in _sat_ledger keep everything)  # Renowned Hotel: unavailable-service malus cleared after sleeping (Matt, 2026-12-18)
 const PERSONALITY_SATISFACTION := 6.0  # Skipper pick: gunslinger kill / brawler bout / high-roller sabacc use
 const HEALER_RATE := 1.0  # HP/s to friendly agents in the healer's room (Skipper pick)
@@ -1090,7 +1093,7 @@ func _reserve_for_other_needs(need_name: String) -> int:
 		var other_urgency: float = need_entry[1]
 		if other == need_name:
 			continue
-		if other_urgency < 100.0 - _comfort:
+		if other_urgency <= 100.0 - _comfort:  # reserve only for needs below comfort
 			continue
 		var cheapest := _cheapest_usable_price(other)
 		if cheapest >= 0:
@@ -1815,6 +1818,9 @@ func _decide() -> void:
 				thought = "Going for %s (%s %d)" % [
 					_need_label(need_name), need_name, int(_need_value(need_name)),
 				]
+				if bool(best.get("budget_downgrade", false)):
+					_add_satisfaction(-BUDGET_DOWNGRADE_PENALTY, SAT_REASON_BUDGET, "Settled to stay in budget")
+					thought += " (Saving for %s)" % String(best.get("saving_for", "later"))
 				if _is_dedicated_and_clean(cell, machine):
 					thought += " (private room)"
 				var room := _rooms.room_at(cell)
@@ -2220,16 +2226,54 @@ func _penalize_no_facility(need_name: String, closed: bool) -> void:
 ## instead of using nothing at all. An Impulsive guest skips the
 ## reserve entirely and spends what they have, like guests did
 ## before budgeting existed.
+## BUDGET_RESERVE (Matt, 2026-12-28): personality splurges ignore
+## the reserve — Impulsive always, Foodie for food, Drunk for
+## drink, Gamer for holovision. Ascetic gets no double reserve.
+func _reserve_ignored(need_name: String) -> bool:
+	if has_trait(Trait.IMPULSIVE):
+		return true
+	if need_name == "hunger" and has_trait(Trait.FOODIE):
+		return true
+	if need_name == "recreation" and (has_trait(Trait.DRUNK) or has_trait(Trait.GAMER)):
+		return true
+	return false
+
+
+func _distance_cost() -> float:
+	# ARCHETYPE_DISTANCE_DISCOUNT: VIPs/Foodies cross the station
+	# for quality; everyone else pays the standard per-tile cost.
+	return DISTANCE_COST_DISCOUNTED if (archetype == Archetype.VIP or has_trait(Trait.FOODIE)) else DISTANCE_COST
+
+
+func _saving_for_label(need_name: String) -> String:
+	for need_entry in _needs_by_urgency():
+		var other: String = need_entry[0]
+		if other == need_name:
+			continue
+		if _need_value(other) < _comfort and _cheapest_usable_price(other) > 0:
+			match other:
+				"rest": return "a bed"
+				"hunger": return "a meal"
+				"recreation": return "fun"
+	return ""
+
+
 func _find_best_facility(need_name: String, urgency: float, excluded: Array[Vector2i] = []) -> Dictionary:
 	var budget := _payment_budget()
-	# Health outranks every need, so a hurt guest spends the full
-	# wallet on treatment instead of reserving money for food or
-	# sleep: treatment comes first, the rest is sorted out after.
-	if need_name != "health" and not has_trait(Trait.IMPULSIVE):
-		budget = credits - _reserve_for_other_needs(need_name)
+	if need_name != "health" and not _reserve_ignored(need_name) and budget == credits:
+		budget = credits - _reserve_for_other_needs(need_name)  # Monk/broke-Thief unlimited budget untouched
 	var best := _find_best_facility_with_budget(need_name, urgency, excluded, budget)
-	if best.is_empty() and budget < _payment_budget():
-		best = _find_best_facility_with_budget(need_name, urgency, excluded, _payment_budget())
+	if budget < _payment_budget():
+		if best.is_empty():
+			# Critical current need spends anyway; otherwise the
+			# reserve stands and the guest waits/downgrades.
+			if _need_value(need_name) < 15.0:
+				best = _find_best_facility_with_budget(need_name, urgency, excluded, _payment_budget())
+		else:
+			var preferred := _find_best_facility_with_budget(need_name, urgency, excluded, _payment_budget())
+			if not preferred.is_empty() and int(preferred.get("price", 0)) > int(best.get("price", 0)):
+				best["budget_downgrade"] = true
+				best["saving_for"] = _saving_for_label(need_name)
 	return best
 
 
@@ -2367,7 +2411,7 @@ func _find_best_facility_with_budget(need_name: String, urgency: float, excluded
 				continue
 		if _reservations != null and not _reservations.is_facility_free(c, guest_id, StationGrid.facility_capacity(machine)):
 			continue
-		var score := urgency - float(path.size()) * DISTANCE_COST
+		var score := urgency - float(path.size()) * _distance_cost()
 		# A dedicated, clean room is worth walking further for: a
 		# private bedroom beats a bed in the mess hall, even if it is
 		# a few tiles further away. 10 points is about 6 tiles of
@@ -2401,7 +2445,7 @@ func _find_best_facility_with_budget(need_name: String, urgency: float, excluded
 				score += GROUP_SCORE_BONUS
 		if score > best_score:
 			best_score = score
-			best = {"cell": c, "machine": machine, "path": path, "meal": meal_kind, "drink": drink_kind, "seat": seat}
+			best = {"cell": c, "machine": machine, "path": path, "meal": meal_kind, "drink": drink_kind, "seat": seat, "price": price}
 	return best
 
 
