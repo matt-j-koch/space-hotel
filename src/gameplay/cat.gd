@@ -40,12 +40,12 @@ enum State { WANDER, HUNTING, FLEEING, PETTING, DEAD, SLEEPING }
 ## cat bed (25s per game hour), then rat detection boosted for
 ## 20 game hours. Detection radius is new with the boost —
 ## before, a cat sensed the nearest reachable rat station-wide;
-## base 12 tiles, boosted 30 (Skipper picks, Matt to tune).
+## base 20 tiles, boosted 40 (Matt, 2026-12-27).
 ## Hunt speed/catch unchanged (already instant on the tile).
 const BED_SLEEP_TIME := 4.0 * 25.0
 const DETECTION_BOOST_TIME := 20.0 * 25.0
-const DETECTION_RADIUS := 12
-const DETECTION_RADIUS_BOOSTED := 30
+const DETECTION_RADIUS := 20
+const DETECTION_RADIUS_BOOSTED := 40
 const TOY_CARRY_TIME_MIN := 20.0
 const TOY_CARRY_TIME_MAX := 40.0
 
