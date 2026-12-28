@@ -608,7 +608,7 @@ func _base_price_for_machine(machine: int) -> int:
 			return PRICE_BED
 		StationGrid.Machine.DOUBLE_BED:
 			return PRICE_DOUBLE_BED
-		StationGrid.Machine.DINING:
+		StationGrid.Machine.BASIC_TABLE:
 			return PRICE_DINING
 		StationGrid.Machine.ELEGANT_TABLE:
 			return PRICE_DINING  # the table itself is free; the meal is what costs, like a plain table
@@ -1067,7 +1067,7 @@ func _tick_using(delta: float) -> void:
 		# music (Main runs the trickle from the signal).
 		note_shared_service(_target_cell)
 		_grid.add_wear(_target_cell)
-		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
+		if _use_machine == StationGrid.Machine.BASIC_TABLE or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
 			_leave_mess(false, _target_cell, StationGrid.MessKind.PLATE)
 		elif _use_machine == StationGrid.Machine.BAR:
 			_leave_mess(false, _target_cell, StationGrid.MessKind.DRINK)

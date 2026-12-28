@@ -97,7 +97,7 @@ const QUALITY_TIER_MULTIPLIERS: Array[float] = [1.0, 1.25, 1.5, 2.0]
 const CATEGORY_FOR_MACHINE := {
 	StationGrid.Machine.BED: "Hotel Room",
 	StationGrid.Machine.DOUBLE_BED: "Hotel Room",
-	StationGrid.Machine.DINING: "Dining",
+	StationGrid.Machine.BASIC_TABLE: "Dining",
 	StationGrid.Machine.ELEGANT_TABLE: "Dining",
 	StationGrid.Machine.LARGE_TABLE: "Dining",
 	StationGrid.Machine.KITCHEN: "Kitchen",
@@ -140,7 +140,7 @@ const CATEGORY_FOR_MACHINE := {
 const NEED_FOR_MACHINE := {
 	StationGrid.Machine.BED: "rest",
 	StationGrid.Machine.DOUBLE_BED: "rest",
-	StationGrid.Machine.DINING: "hunger",
+	StationGrid.Machine.BASIC_TABLE: "hunger",
 	StationGrid.Machine.ELEGANT_TABLE: "hunger",
 	StationGrid.Machine.LARGE_TABLE: "hunger",
 	StationGrid.Machine.KITCHEN: "hunger",
@@ -183,7 +183,7 @@ const NEED_FOR_MACHINE := {
 const SERVICE_NEEDS: Array[String] = ["hunger", "rest", "recreation"]
 const SERVICE_LABELS := {"hunger": "Food", "rest": "Rest", "recreation": "Fun"}
 const SERVICE_MACHINE_NEED := {
-	StationGrid.Machine.DINING: "hunger",
+	StationGrid.Machine.BASIC_TABLE: "hunger",
 	StationGrid.Machine.ELEGANT_TABLE: "hunger",
 	StationGrid.Machine.LARGE_TABLE: "hunger",
 	StationGrid.Machine.BED: "rest",
@@ -352,7 +352,7 @@ const ROOM_TIERS := {
 		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.FOUNTAIN: 1}], [{StationGrid.Machine.FERN: 2}], [{StationGrid.Machine.PLANT: 12}], [{"WINDOW": 8}]]},
 	],
 	"Dining": [
-		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.DINING: 1}]]},
+		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}]]},
 		{"min_size": Vector2i(4, 3), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}]]},
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 1}], [{StationGrid.Machine.ELEGANT_CHAIR: 4}], [{"WINDOW": 1}]]},
 		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 16}], [{StationGrid.Machine.PLANT: 2}], [{"FULL_CHECKERED": 1}]]},
@@ -419,13 +419,13 @@ const ROOM_TIERS := {
 	## line "2 kitchen or gourmet kitchen" is read as 2 kitchens
 	## or 1 gourmet kitchen, matching the Kitchen tiers' shape.
 	"Diner": [
-		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.VENDING: 1}]]},
-		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.CHAIR: 1}], [{StationGrid.Machine.KITCHEN: 1}], [{StationGrid.Machine.COFFEE: 1}]]},
-		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}], [{StationGrid.Machine.DINING: 3}], [{StationGrid.Machine.CHAIR: 3}], [{StationGrid.Machine.KITCHEN: 2}, {StationGrid.Machine.GOURMET_KITCHEN: 1}], [{StationGrid.Machine.COFFEE: 1}]]},
+		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}], [{StationGrid.Machine.VENDING: 1}]]},
+		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}], [{StationGrid.Machine.CHAIR: 1}], [{StationGrid.Machine.KITCHEN: 1}], [{StationGrid.Machine.COFFEE: 1}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}], [{StationGrid.Machine.BASIC_TABLE: 3}], [{StationGrid.Machine.CHAIR: 3}], [{StationGrid.Machine.KITCHEN: 2}, {StationGrid.Machine.GOURMET_KITCHEN: 1}], [{StationGrid.Machine.COFFEE: 1}]]},
 	],
 	"Tavern": [
-		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.BAR: 1}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
-		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.CHAIR: 1}], [{StationGrid.Machine.BAR: 1}], [{StationGrid.Machine.BARSTOOL: 1}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
+		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}], [{StationGrid.Machine.BAR: 1}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
+		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}], [{StationGrid.Machine.CHAIR: 1}], [{StationGrid.Machine.BAR: 1}], [{StationGrid.Machine.BARSTOOL: 1}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}], [{StationGrid.Machine.BAR: 3}], [{StationGrid.Machine.BARSTOOL: 3}], [{StationGrid.Machine.BEER_FRIDGE: 1}], [{StationGrid.Machine.WINE_RACK: 1}], [{StationGrid.Machine.JUKEBOX: 1}]]},
 	],
 	"Club": [
@@ -434,9 +434,9 @@ const ROOM_TIERS := {
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.BAR: 3}], [{StationGrid.Machine.BARSTOOL: 3}], [{StationGrid.Machine.BEER_FRIDGE: 1}], [{StationGrid.Machine.LIQUOR_SHELF: 1}], [{StationGrid.Machine.SABACC: 1}], [{StationGrid.Machine.CHAIR: 4}]]},
 	],
 	"Inn": [
-		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BED: 1}, {StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.DINING: 1}]]},
-		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.BED: 1}, {StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.NIGHTSTAND: 1}], [{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.CHAIR: 1}]]},
-		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.NIGHTSTAND: 2}, {StationGrid.Machine.DRESSER: 1}], [{StationGrid.Machine.DINING: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 2}], [{"WINDOW": 4}]]},
+		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BED: 1}, {StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.BASIC_TABLE: 1}]]},
+		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.BED: 1}, {StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.NIGHTSTAND: 1}], [{StationGrid.Machine.BASIC_TABLE: 1}], [{StationGrid.Machine.CHAIR: 1}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.NIGHTSTAND: 2}, {StationGrid.Machine.DRESSER: 1}], [{StationGrid.Machine.BASIC_TABLE: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 2}], [{"WINDOW": 4}]]},
 	],
 	"Penthouse": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BED: 1}, {StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.BAR: 1}]]},
@@ -449,7 +449,7 @@ const ROOM_TIERS := {
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.DOUBLE_BED: 1}], [{StationGrid.Machine.HOLOVISION: 1}], [{StationGrid.Machine.SOFA: 1}], [{StationGrid.Machine.NIGHTSTAND: 2}, {StationGrid.Machine.DRESSER: 1}], [{StationGrid.Machine.SHOWER: 1}], [{"WINDOW": 4}]]},
 	],
 	"Hall": [
-		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.DINING: 1}], [{StationGrid.Machine.HOLO_CHESS: 1}, {StationGrid.Machine.HOLOVISION: 1}]]},
+		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}], [{StationGrid.Machine.HOLO_CHESS: 1}, {StationGrid.Machine.HOLOVISION: 1}]]},
 		{"min_size": Vector2i(3, 4), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}], [{StationGrid.Machine.HOLOVISION: 1}]]},
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 1}], [{StationGrid.Machine.SABACC: 1}], [{StationGrid.Machine.ELEGANT_CHAIR: 4}], [{"WINDOW": 2}]]},
 	],
@@ -1687,14 +1687,14 @@ func _machine_counts(room: Room) -> Dictionary:
 		# a 1x1 table/bar fully occupied by a coffee machine
 		# is a coffee stand — seats displaced, serves no
 		# meals or drinks — so it counts only as COFFEE
-		# (below), never as DINING/BAR. Categories, filled
+		# (below), never as BASIC_TABLE/BAR. Categories, filled
 		# needs, service bars (and their light schedule) and
 		# tier slots all derive from these counts, so the
 		# stand mixes no function, opens no Food/Fun bar,
 		# and fills no Dining/Bar slot anywhere. Coffee on
 		# a large/elegant table keeps counting as Dining:
 		# seats remain.
-		if (m == StationGrid.Machine.DINING or m == StationGrid.Machine.BAR) and _grid.has_coffee(c):
+		if (m == StationGrid.Machine.BASIC_TABLE or m == StationGrid.Machine.BAR) and _grid.has_coffee(c):
 			continue
 		counts[m] = int(counts.get(m, 0)) + 1
 	# Coffee machines overlay a table/bar tile, so they are not in
@@ -1748,7 +1748,7 @@ const TIER_ITEM_NAMES := {
 	StationGrid.Machine.CHAIR: "Chair",
 	StationGrid.Machine.FOUNTAIN: "Fountain",
 	StationGrid.Machine.SOFA: "Sofa",
-	StationGrid.Machine.DINING: "Dining table",
+	StationGrid.Machine.BASIC_TABLE: "Basic table",
 	StationGrid.Machine.LARGE_TABLE: "Large table",
 	StationGrid.Machine.BOOTH: "Booth",
 	StationGrid.Machine.ELEGANT_TABLE: "Elegant table",

@@ -1292,7 +1292,7 @@ func _machines_for_need(need_name: String) -> Array[int]:
 		"rest":
 			return [StationGrid.Machine.BED, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.DOUBLE_BED]
 		"hunger":
-			return [StationGrid.Machine.DINING, StationGrid.Machine.ELEGANT_TABLE, StationGrid.Machine.LARGE_TABLE]
+			return [StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.ELEGANT_TABLE, StationGrid.Machine.LARGE_TABLE]
 		"recreation":
 			return StationGrid.recreation_machines()
 		"health":
@@ -1525,7 +1525,7 @@ func _default_seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector
 					anchor + Vector2i(0, -1), anchor + Vector2i(1, -1),
 					anchor + Vector2i(0, 1), anchor + Vector2i(1, 1),
 				]
-		StationGrid.Machine.COFFEE, StationGrid.Machine.DINING, StationGrid.Machine.TELESCOPE, StationGrid.Machine.KITCHEN, StationGrid.Machine.BAR, StationGrid.Machine.JUKEBOX, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.REC_CONSOLE:
+		StationGrid.Machine.COFFEE, StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.TELESCOPE, StationGrid.Machine.KITCHEN, StationGrid.Machine.BAR, StationGrid.Machine.JUKEBOX, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.REC_CONSOLE:
 			seats = [
 				anchor + Vector2i(0, -1), anchor + Vector2i(0, 1),
 				anchor + Vector2i(-1, 0), anchor + Vector2i(1, 0),

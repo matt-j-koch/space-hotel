@@ -151,7 +151,7 @@ const MENU_TOOLS: Array = [
 	[StationView.Tool.WALL_LIGHT, "Wall light", "-"],
 	[StationView.Tool.ROOM_PHONE, "Room phone", "-"],
 	[StationView.Tool.DRESSER, "Dresser", "-"],
-	[StationView.Tool.DINING, "Dining", "-"],
+	[StationView.Tool.BASIC_TABLE, "Basic Table", "-"],
 	[StationView.Tool.ELEGANT_TABLE, "Elegant table", "-"],
 	[StationView.Tool.LARGE_TABLE, "Large table", "-"],
 	[StationView.Tool.HOLOVISION, "Holovision", "-"],
@@ -221,7 +221,7 @@ const MENU_CATEGORIES: Array = [
 		StationView.Tool.LARGE_FUEL_TANK, StationView.Tool.VERY_LARGE_FUEL_TANK,
 	]],
 	["Dining", [
-		StationView.Tool.DINING, StationView.Tool.LARGE_TABLE,
+		StationView.Tool.BASIC_TABLE, StationView.Tool.LARGE_TABLE,
 		StationView.Tool.ELEGANT_TABLE, StationView.Tool.BOOTH,
 		StationView.Tool.KITCHEN, StationView.Tool.GOURMET_KITCHEN,
 		StationView.Tool.REFRIGERATOR, StationView.Tool.VENDING, StationView.Tool.COFFEE,

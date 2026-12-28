@@ -2305,7 +2305,7 @@ func _tick_using(delta: float) -> void:
 			thought = "Feeling better"
 		note_shared_service(_target_cell)
 		_grid.add_wear(_target_cell)
-		if _use_machine == StationGrid.Machine.DINING or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
+		if _use_machine == StationGrid.Machine.BASIC_TABLE or _use_machine == StationGrid.Machine.ELEGANT_TABLE or _use_machine == StationGrid.Machine.LARGE_TABLE:
 			_leave_mess(false, _target_cell, StationGrid.MessKind.PLATE)
 		elif _use_machine == StationGrid.Machine.BAR:
 			_leave_mess(false, _target_cell, StationGrid.MessKind.DRINK)
@@ -2899,7 +2899,7 @@ func _machine_label(machine: int) -> String:
 			return "bed"
 		StationGrid.Machine.CREW_BUNK:
 			return "crew bunk"
-		StationGrid.Machine.DINING:
+		StationGrid.Machine.BASIC_TABLE:
 			return "table"
 		StationGrid.Machine.HOLOVISION:
 			return "holovision set"
@@ -4770,7 +4770,7 @@ func _on_machines_changed(cells: Array) -> void:
 	if state == State.TO_JOB or state == State.WORKING:
 		if not _job.is_empty() and _job["kind"] == "repair":
 			# Only abandon when the machine is actually gone. The
-			# old check listed BED, DINING, and ENTERTAINMENT, so
+			# old check listed BED, BASIC_TABLE, and ENTERTAINMENT, so
 			# a repair on a KITCHEN, VENDING, MEDICAL_BED, or
 			# MEDICAL_VENDING was abandoned the moment ANY machine
 			# changed anywhere, then re-created and re-assigned,

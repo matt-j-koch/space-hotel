@@ -284,7 +284,7 @@ func _rebuild(rows: Array, rooms: RoomMap, room: RoomMap.Room) -> void:
 		child.queue_free()
 	_bars.clear()
 	if rooms.room_service_needs(room).is_empty():
-		_add_note(body, "No service bars in this room. A dining table gives Food, a bed gives Rest, a gaming machine or bar gives Fun; production, hygiene and utility machines have no bar.")
+		_add_note(body, "No service bars in this room. A basic table gives Food, a bed gives Rest, a gaming machine or bar gives Fun; production, hygiene and utility machines have no bar.")
 	var section := ""
 	var next_tier_shown := false
 	for row in rows:
