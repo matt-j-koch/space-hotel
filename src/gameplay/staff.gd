@@ -4711,7 +4711,12 @@ func _arrive() -> void:
 
 
 func _validate_path() -> void:
-	if state != State.TO_JOB and state != State.DEPARTING and state != State.TO_FACILITY and state != State.WANDER and state != State.TO_SUIT and state != State.TO_UNSUIT and state != State.TANTRUM:
+	# NAV_PATH_REVALIDATE_MACHINES_COMBAT (2026-12-29): combat
+	# states included — HUNTING/FIGHTING (in-state step-off paths;
+	# the cross-room walk itself is TO_JOB) and BRAWLING (melee
+	# approach path owned by Agent._melee_approach) must not walk
+	# through a machine that completed or was repaired on route.
+	if state != State.TO_JOB and state != State.DEPARTING and state != State.TO_FACILITY and state != State.WANDER and state != State.TO_SUIT and state != State.TO_UNSUIT and state != State.TANTRUM and state != State.HUNTING and state != State.FIGHTING and state != State.BRAWLING:
 		return
 	if _path.is_empty():
 		return
@@ -4759,7 +4764,21 @@ func _validate_path() -> void:
 					_target_cell = NONE_CELL
 					_tantrum_target = NONE_CELL
 					_path.clear()
+				elif state == State.BRAWLING:
+					# Drop the stale melee approach and let the next
+					# brawl tick re-choose beside the partner (or end
+					# the bout MELEE_UNREACHABLE). No job to abandon.
+					_path.clear()
+					_path_index = 0
+					_melee_repath_timer = 0.0
+					_melee_target_cell = NONE_CELL
 				else:
+					# TO_JOB, and HUNTING/FIGHTING whose hunt/fight job
+					# is unreachable now: abandon (Main re-queues).
+					# Clear the stale path first — _abandon_job does
+					# not, and it must never be walked.
+					_path.clear()
+					_path_index = 0
 					_abandon_job("Can't reach it")
 			else:
 				_path = path
@@ -4774,6 +4793,14 @@ func _on_machines_changed(cells: Array) -> void:
 	# removed, worn out or repaired): refresh just the footprint,
 	# the same way a tile change does.
 	_refresh_nav_cells(cells)
+	# NAV_PATH_REVALIDATE_MACHINES_COMBAT (2026-12-29): re-validate
+	# the in-flight path too, like cat/rat/raider always did — a
+	# blueprint completing (or a worn machine repaired) on a tile
+	# routed THROUGH otherwise gets walked through. Before the
+	# rack/fixture checks below, whose early returns would skip
+	# it; an abandon/idle transition after this replaces whatever
+	# path validation left.
+	_validate_path()
 	# The rack this member is suiting/unsuiting at was erased (EVA
 	# step 2). Before the suit is taken, the job is abandoned
 	# cleanly; with the suit taken, suit-up is effectively done and

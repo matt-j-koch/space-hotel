@@ -4240,7 +4240,12 @@ func _room_has_machine(room, machine: int) -> bool:
 ## If the current path now crosses a solid tile (a wall was built on
 ## it, or its room lost air), re-path to the same target or re-decide.
 func _validate_path() -> void:
-	if state != State.TO_FACILITY and state != State.WANDER and state != State.FLEEING and state != State.DEPARTING:
+	# NAV_PATH_REVALIDATE_MACHINES_COMBAT (2026-12-29): FIGHTING
+	# included — a melee approach path (Agent._melee_approach owns
+	# it, destination the claimed tile beside the partner in
+	# _target_cell) must not walk through a machine that completed
+	# or was repaired on the route.
+	if state != State.TO_FACILITY and state != State.WANDER and state != State.FLEEING and state != State.DEPARTING and state != State.FIGHTING:
 		return
 	if _path.is_empty():
 		return
@@ -4259,7 +4264,17 @@ func _validate_path() -> void:
 			var target := _target_cell
 			var path := _path_to(target)
 			if path.is_empty():
-				if state == State.DEPARTING:
+				if state == State.FIGHTING:
+					# Drop the stale approach and let the next
+					# combat tick re-choose beside the partner
+					# (or end the bout MELEE_UNREACHABLE); a ranged
+					# fighter just shoots from where they stand.
+					# Never _decide() mid-fight.
+					_path.clear()
+					_path_index = 0
+					_melee_repath_timer = 0.0
+					_melee_target_cell = NONE_CELL
+				elif state == State.DEPARTING:
 					_start_departing()
 				else:
 					_decide()
@@ -4290,6 +4305,14 @@ func _on_machines_changed(cells: Array) -> void:
 	# removed, worn out or repaired): refresh just the footprint,
 	# the same way a tile change does.
 	_refresh_nav_cells(cells)
+	# NAV_PATH_REVALIDATE_MACHINES_COMBAT (2026-12-29): re-validate
+	# the in-flight path too, like cat/rat/raider always did — a
+	# blueprint completing (or a worn machine repaired) on a tile
+	# routed THROUGH otherwise gets walked through. Before the
+	# fixture checks below, whose early returns (DEPARTING/LEAVING)
+	# would skip it; a fixture-gone _decide() after this simply
+	# replaces whatever path validation left.
+	_validate_path()
 	# A fixture the guest was heading for or using may be gone.
 	if state == State.DEPARTING or state == State.LEAVING:
 		# A machine was built on the tile this guest is waiting
