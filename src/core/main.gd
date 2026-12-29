@@ -377,6 +377,20 @@ var _wage_timer := WAGE_INTERVAL
 const LOG_MAX_LINES := 100
 var _log_lines: Array[String] = []
 var _log_version := 0
+# TOP_LEFT_ALERTS (Matt, 2026-12-29): the alert stack under the
+# top bar. State alerts are recomputed in get_alerts() and
+# auto-clear; death alerts are events with a 20s REAL-time life
+# (Matt: shorter than the proposed 60s, real time so game speed
+# and pause do not stretch them). A staff quit alert lives
+# while the quitter is still aboard walking out, then clears.
+const DEATH_ALERT_SECONDS := 20.0
+const ALERT_BP_SCAN_MS := 1000  # unreachable-blueprint alert scan throttle, real ms
+var _alert_events: Array = []  # {key, severity, text, cell, has_cell, expires_msec}
+var _alert_event_seq := 0
+var _quit_alert_ids := {}  # instance id -> true, unpaid quitters still aboard
+var _alert_bp_scan_msec := -100000  # unreachable-blueprint scan throttle (see get_alerts)
+var _alert_bp_count := 0
+var _alert_bp_cell := NONE_CELL
 var _credits := 150  # starting credits; the starter station already has life support and a generator, so 150cr covers a first bed (25cr) and dining table (20cr) with plenty left for the next fixture
 var _total_earned := 0
 var _total_tipped := 0
@@ -2219,6 +2233,7 @@ func _on_staff_died(member: Staff) -> void:
 		_log("%s starved to death!" % _staff_label(member))
 	else:
 		_log("%s was killed by a raider!" % _staff_label(member))
+	_push_death_alert("%s died" % _staff_label(member), member.current_cell())
 	_staff.erase(member)
 	_release_name(member.agent_name)
 	member.release_all_claims()
@@ -2242,6 +2257,7 @@ func _drop_guest_fight_jobs(guest: Guest) -> void:
 func _prune_dead_guests() -> void:
 	for g in _guests.duplicate():
 		if not g.is_alive():
+			_push_death_alert("%s died" % g.agent_name, g.current_cell())
 			_ledger_count("guests_killed")
 			_release_name(g.agent_name)
 			g.release_all_claims()
@@ -2709,6 +2725,7 @@ func _pay_wages() -> void:
 			# walking to the airlock is not charged again, and does
 			# not spam the log on every wage tick while leaving.
 			_log("%s quit (unpaid wages)" % _staff_label(member))
+			_quit_alert_ids[member.get_instance_id()] = true
 			member.quit()
 	_refresh_hud()
 
@@ -4930,6 +4947,156 @@ func get_warnings() -> String:
 	if _rooms.cargo_dock_rooms().is_empty():
 		lines.append("No cargo dock — traders can't visit until you build one (3x3 room, 3 exterior doors)")
 	return "\n".join(lines)
+
+
+## TOP_LEFT_ALERTS (Matt, 2026-12-29): one dictionary per alert
+## row for the top-left stack, red first, then amber, then
+## green. Keys are stable per instance so the UI can dismiss
+## one instance and let a recurrence (key absent in between)
+## show again. "cell"/"has_cell" drive left-click camera
+## centring; alerts with nothing to show (no cargo dock, power,
+## wages) carry has_cell false. State alerts auto-clear when
+## the state resolves; death events expire after
+## DEATH_ALERT_SECONDS of real time. Explicitly NOT alerts
+## (Matt): suffocating, starving/collapsed, build-held,
+## no-staff-to-build — those stay in Events/warnings only.
+func _push_death_alert(text: String, cell: Vector2i) -> void:
+	_alert_event_seq += 1
+	_alert_events.append({
+		"key": "death_%d" % _alert_event_seq,
+		"severity": 0,
+		"text": text,
+		"cell": cell,
+		"has_cell": cell != NONE_CELL,
+		"expires_msec": Time.get_ticks_msec() + int(DEATH_ALERT_SECONDS * 1000.0),
+	})
+
+
+func _alert(key: String, severity: int, text: String,
+		cell: Vector2i = NONE_CELL) -> Dictionary:
+	return {"key": key, "severity": severity, "text": text,
+		"cell": cell, "has_cell": cell != NONE_CELL}
+
+
+func _countdown_text(seconds: float) -> String:
+	var total: int = maxi(0, int(ceilf(seconds)))
+	return "%d:%02d" % [total / 60, total % 60]
+
+
+func get_alerts() -> Array:
+	var out: Array = []
+	# Red: raiders approaching (and aboard — same alert, worse
+	# text; the key change means a dismissed approach warning
+	# reappears when they board), then death events.
+	if not _approaching_raiders.is_empty():
+		var ship: Dictionary = _approaching_raiders[0]
+		var wall: Vector2i = ship["wall"]
+		out.append(_alert("raiders_approaching", 0,
+			"Raiders approaching", wall))
+	elif not _raiders.is_empty():
+		out.append(_alert("raiders_aboard", 0, "Raiders aboard",
+			_raiders[0].current_cell()))
+	var now_msec := Time.get_ticks_msec()
+	for i in range(_alert_events.size() - 1, -1, -1):
+		if now_msec >= int(_alert_events[i]["expires_msec"]):
+			_alert_events.remove_at(i)
+	for event in _alert_events:
+		out.append(_alert(String(event["key"]), 0,
+			String(event["text"]),
+			event["cell"] if bool(event["has_cell"]) else NONE_CELL))
+	# Amber.
+	if _rooms.cargo_dock_rooms().is_empty():
+		out.append(_alert("no_cargo_dock", 1, "No cargo dock"))
+	var breaches: Array = []
+	breaches.append_array(_grid.broken_wall_cells())
+	breaches.append_array(_grid.broken_door_cells())
+	if not breaches.is_empty():
+		var breach_cell: Vector2i = breaches[0]
+		out.append(_alert("hull_breach", 1,
+			"Hull breach" if breaches.size() == 1
+				else "Hull breaches (%d)" % breaches.size(),
+			breach_cell))
+	for member in _staff:
+		if is_instance_valid(member) and not member.is_bot \
+				and member.state == Staff.State.TANTRUM:
+			out.append(_alert("tantrum_%d" % member.get_instance_id(), 1,
+				"%s is in a tantrum" % _staff_label(member),
+				member.current_cell()))
+	if get_power_deficit() > 0:
+		out.append(_alert("power_shortage", 1, "Power shortage"))
+	var wage_bill := 0
+	for member in _staff:
+		if not member.is_bot and not member.is_for_sale:
+			wage_bill += WAGE_AMOUNT
+	if wage_bill > 0 and _credits < wage_bill:
+		out.append(_alert("wages_uncovered", 1,
+			"Credits won't cover wages"))
+	if not _rats.is_empty():
+		var counts := get_store_counts()
+		var meal_stock: int = int(counts["kitchen"]) \
+			+ int(counts["gourmet"]) + int(counts["vending"])
+		if meal_stock > 0:
+			out.append(_alert("rats_eating", 1,
+				"Rats eating food stores", _rats[0].current_cell()))
+	# Unreachable blueprints only (build-held/trapping stays
+	# Events-only, Matt). The classification scan is throttled
+	# to 1/s real time: get_warnings already runs it at 4/s for
+	# the Events tab, and a second 4/s scan buys nothing.
+	if now_msec - _alert_bp_scan_msec >= ALERT_BP_SCAN_MS:
+		_alert_bp_scan_msec = now_msec
+		_alert_bp_count = 0
+		_alert_bp_cell = NONE_CELL
+		var blueprint_cells := _grid.blueprint_cells()
+		if not blueprint_cells.is_empty():
+			var networks := _eva_networks()
+			for c in blueprint_cells:
+				var cell: Vector2i = c
+				if _classify_job("build", cell, networks) == "unreachable":
+					if _alert_bp_count == 0:
+						_alert_bp_cell = cell
+					_alert_bp_count += 1
+	if _alert_bp_count > 0:
+		out.append(_alert("blueprint_unreachable", 1,
+			"Blueprint unreachable" if _alert_bp_count == 1
+				else "%d blueprints unreachable" % _alert_bp_count,
+			_alert_bp_cell))
+	# Staff quit (unpaid): while the quitter is still aboard.
+	var aboard_ids := {}
+	for member in _staff:
+		aboard_ids[member.get_instance_id()] = member
+	for id in _quit_alert_ids.keys():
+		if not aboard_ids.has(id):
+			_quit_alert_ids.erase(id)
+	for member in _staff:
+		if _quit_alert_ids.has(member.get_instance_id()):
+			out.append(_alert("quit_%d" % member.get_instance_id(), 1,
+				"%s quit" % _staff_label(member),
+				member.current_cell()))
+	# Green: expiring opportunities, with countdowns.
+	if _trader != null and is_instance_valid(_trader) \
+			and _trader_depart_timer < 0.0:
+		out.append(_alert("trader_docked", 2,
+			"Trader docked (%s)" % _countdown_text(_trader_stay_timer),
+			_trader.current_cell()))
+	if _applicant != null and is_instance_valid(_applicant):
+		out.append(_alert("applicant_waiting", 2,
+			"Applicant waiting (%s)" % _countdown_text(_applicant_timer),
+			_applicant.current_cell()))
+	return out
+
+
+## Left-click on an alert row: centre the camera on its cell
+## (in the visible band between the bars, like the opening
+## framing). Centring ends any camera follow, as a manual pan
+## would.
+func center_camera_on_cell(cell: Vector2i) -> void:
+	if _cam == null or cell == NONE_CELL:
+		return
+	_unlock_camera()
+	var centre := (Vector2(cell) + Vector2(0.5, 0.5)) \
+		* StationView.TILE_SIZE
+	_cam.position = centre + Vector2(0,
+		(BOTTOM_PANEL_H - TOP_BAR_H) * 0.5 / _cam.zoom.x)
 
 
 func get_people(include_social: bool = false) -> Array:

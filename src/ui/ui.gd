@@ -247,6 +247,22 @@ var _menu_pages: Dictionary = {}  # page name -> VBoxContainer
 var _hotkey_buttons: Dictionary = {}  # action -> binding Button
 var _hotkey_note: Label
 var _rebinding: String = ""  # action awaiting a key press, "" = none
+# TOP_LEFT_ALERTS (Matt, 2026-12-29): alert stack under the
+# top bar, top-left. Rows sync in place by key on the 0.25s
+# refresh; left-click centres the camera on the alert's cell
+# (when it has one), right-click dismisses that instance.
+# Dismissed keys are pruned once the alert is gone, so a
+# recurrence shows again.
+const ALERT_COLORS: Array[Color] = [
+	Color(1.0, 0.42, 0.36),  # red
+	Color(1.0, 0.75, 0.30),  # amber
+	Color(0.45, 0.95, 0.55),  # green
+]
+var _alert_stack: VBoxContainer
+var _alert_rows := {}  # alert key -> PanelContainer
+var _alert_labels := {}  # alert key -> Label
+var _alert_cells := {}  # alert key -> Vector2i (NONE = no jump)
+var _dismissed_alerts := {}  # alert key -> true
 var _ledger_panel: PanelContainer
 var _ledger_values := {}  # ledger key -> value Label, refreshed while open
 
@@ -480,7 +496,79 @@ func refresh() -> void:
 		_speed_button.text = "%dx" % int(speed)
 		_speed_button.tooltip_text = \
 			"Game speed: %dx (click to cycle)" % int(speed)
+	_refresh_alerts()
 	_fit_bar_height()
+
+
+## Sync the alert stack with Main.get_alerts(): create rows
+## for new keys, update text/cell in place (countdowns tick
+## without rebuilding under the mouse), free rows whose alert
+## resolved, hide dismissed instances. Dismissals for keys no
+## longer present are forgotten, so the same condition
+## recurring later alerts again.
+func _refresh_alerts() -> void:
+	if _alert_stack == null:
+		return
+	var alerts: Array = _main.get_alerts()
+	var present := {}
+	for entry in alerts:
+		var alert: Dictionary = entry
+		var key: String = alert["key"]
+		present[key] = true
+		_alert_cells[key] = alert["cell"] if bool(alert["has_cell"]) \
+			else Vector2i(-1, -1)
+		if not _alert_rows.has(key):
+			_make_alert_row(key, int(alert["severity"]))
+		var label: Label = _alert_labels[key]
+		label.text = String(alert["text"])
+		var row: PanelContainer = _alert_rows[key]
+		row.visible = not _dismissed_alerts.has(key)
+		row.tooltip_text = ("Left-click: centre camera\n" \
+			+ "Right-click: dismiss") if bool(alert["has_cell"]) \
+			else "Right-click: dismiss"
+		_alert_stack.move_child(row, _alert_stack.get_child_count() - 1)
+	for key in _alert_rows.keys():
+		if not present.has(key):
+			(_alert_rows[key] as PanelContainer).queue_free()
+			_alert_rows.erase(key)
+			_alert_labels.erase(key)
+			_alert_cells.erase(key)
+	for key in _dismissed_alerts.keys():
+		if not present.has(key):
+			_dismissed_alerts.erase(key)
+
+
+func _make_alert_row(key: String, severity: int) -> void:
+	var color: Color = ALERT_COLORS[clampi(severity, 0, 2)]
+	var row := PanelContainer.new()
+	row.add_theme_stylebox_override("panel", _panel_style(
+		Color(color.r * 0.22, color.g * 0.22, color.b * 0.22, 0.88),
+		Color(color.r, color.g, color.b, 0.85)))
+	row.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	row.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.gui_input.connect(_on_alert_gui_input.bind(key))
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 10)
+	margin.add_theme_constant_override("margin_right", 10)
+	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_bottom", 4)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(margin)
+	_alert_labels[key] = _label(margin, "", 14, color)
+	_alert_rows[key] = row
+	_alert_stack.add_child(row)
+
+
+func _on_alert_gui_input(event: InputEvent, key: String) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			var cell: Vector2i = _alert_cells.get(key, Vector2i(-1, -1))
+			if cell != Vector2i(-1, -1) and _main != null:
+				_main.center_camera_on_cell(cell)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_dismissed_alerts[key] = true
+			if _alert_rows.has(key):
+				(_alert_rows[key] as PanelContainer).visible = false
 
 
 ## The bar shell in ui.tscn is anchored top-wide; its height
@@ -490,6 +578,8 @@ func _fit_bar_height() -> void:
 	var vbox: VBoxContainer = %VBox
 	var height: float = vbox.get_combined_minimum_size().y + 16.0
 	%TopBar.offset_bottom = height
+	if _alert_stack != null:
+		_alert_stack.offset_top = height + 6.0
 	_paused_pill.offset_top = height + 6.0
 	_paused_pill.offset_bottom = height + 40.0
 
@@ -643,6 +733,20 @@ func _build_bar() -> void:
 		Color(1.0, 0.85, 0.2))
 	pill_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_paused_pill)
+
+	# Alert stack (Matt, 2026-12-29): top-left under the bar,
+	# rows shrink to their text. The stack itself ignores the
+	# mouse; only the rows take clicks.
+	_alert_stack = VBoxContainer.new()
+	_alert_stack.add_theme_constant_override("separation", 4)
+	_alert_stack.anchor_left = 0.0
+	_alert_stack.anchor_top = 0.0
+	_alert_stack.offset_left = BAR_MARGIN
+	_alert_stack.offset_right = BAR_MARGIN + 448
+	_alert_stack.offset_top = 118.0
+	_alert_stack.offset_bottom = 718.0
+	_alert_stack.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_alert_stack)
 
 	# Fuel price-history panel: hidden until the Stores FUEL
 	# Chart button opens it; refresh() feeds it while visible.
