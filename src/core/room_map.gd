@@ -352,11 +352,14 @@ const ROOM_TIERS := {
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.PLANT: 6}], [{StationGrid.Machine.FERN: 1}], [{StationGrid.Machine.CHAIR: 2}]]},
 		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.FOUNTAIN: 1}], [{StationGrid.Machine.FERN: 2}], [{StationGrid.Machine.PLANT: 12}], [{"WINDOW": 8}]]},
 	],
+	## Candle/nuts tier slots (Matt, 2026-12-30): Dining
+	## Top-end 1 candle, Renowned 2; Bar Top-end 1 nut
+	## bowl, Renowned 2. Marker CANDLE_NUTS_TIER_SLOTS.
 	"Dining": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BASIC_TABLE: 1}]]},
 		{"min_size": Vector2i(4, 3), "slots": [[{StationGrid.Machine.LARGE_TABLE: 1}], [{StationGrid.Machine.BOOTH: 2}]]},
-		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 1}], [{StationGrid.Machine.ELEGANT_CHAIR: 4}], [{"WINDOW": 1}]]},
-		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 16}], [{StationGrid.Machine.PLANT: 2}], [{"FULL_CHECKERED": 1}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 1}], [{StationGrid.Machine.ELEGANT_CHAIR: 4}], [{"WINDOW": 1}], [{StationGrid.Machine.CANDLE: 1}]]},
+		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 16}], [{StationGrid.Machine.PLANT: 2}], [{"FULL_CHECKERED": 1}], [{StationGrid.Machine.CANDLE: 2}]]},
 	],
 	## Observation Deck ladder reworked (Matt, 2026-12-30):
 	## Top-end was 36cr in 6 tiles against 24-tile Top-ends
@@ -385,8 +388,8 @@ const ROOM_TIERS := {
 	"Bar": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.BAR: 1}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
 		{"min_size": Vector2i(3, 2), "slots": [[{StationGrid.Machine.BAR: 2}], [{StationGrid.Machine.BARSTOOL: 2}], [{StationGrid.Machine.BEER_FRIDGE: 1}]]},
-		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.BAR: 4}], [{StationGrid.Machine.BARSTOOL: 4}], [{StationGrid.Machine.WINE_RACK: 1}], [{"WINDOW": 1}]]},
-		{"min_size": Vector2i(8, 7), "slots": [[{StationGrid.Machine.BAR: 7}], [{StationGrid.Machine.BARSTOOL: 7}], [{StationGrid.Machine.JUKEBOX: 1}], [{StationGrid.Machine.HOLOVISION: 1}], [{StationGrid.Machine.WINE_RACK: 1}], [{StationGrid.Machine.BEER_FRIDGE: 2}], [{StationGrid.Machine.LIQUOR_SHELF: 1}], [{StationGrid.Machine.PLANT: 2}], [{StationGrid.Machine.LAMP: 2}], [{"FULL_LAMINATED": 1}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.BAR: 4}], [{StationGrid.Machine.BARSTOOL: 4}], [{StationGrid.Machine.WINE_RACK: 1}], [{"WINDOW": 1}], [{StationGrid.Machine.NUTS: 1}]]},
+		{"min_size": Vector2i(8, 7), "slots": [[{StationGrid.Machine.BAR: 7}], [{StationGrid.Machine.BARSTOOL: 7}], [{StationGrid.Machine.JUKEBOX: 1}], [{StationGrid.Machine.HOLOVISION: 1}], [{StationGrid.Machine.WINE_RACK: 1}], [{StationGrid.Machine.BEER_FRIDGE: 2}], [{StationGrid.Machine.LIQUOR_SHELF: 1}], [{StationGrid.Machine.PLANT: 2}], [{StationGrid.Machine.LAMP: 2}], [{"FULL_LAMINATED": 1}], [{StationGrid.Machine.NUTS: 2}]]},
 	],
 	"Crew Quarters": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.CREW_BUNK: 1}], [{StationGrid.Machine.REC_CONSOLE: 1}], [{StationGrid.Machine.CHAIR: 1}]]},
