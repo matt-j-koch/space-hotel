@@ -2801,7 +2801,16 @@ func _flush_lighting() -> bool:
 			affected[c] = true
 			for anchor in _light_cache:
 				var a: Vector2i = anchor
-				if absi(a.x - c.x) + absi(a.y - c.y) <= StationGrid.LIGHT_RANGE:
+				# WALL_LIGHT_DIRTY_GATE_SOURCE_CELL: a wall
+				# light's cache key is its cell + WALL_SOURCE_
+				# OFFSET, so the range gate must measure from
+				# _source_cell(a) — measuring from the key put
+				# every wall light ~1000 tiles away and door
+				# toggles / tile edits never recomputed one,
+				# so wall light never spilled through a door
+				# opening (Matt, 2026-12-30).
+				var a_cell := _source_cell(a)
+				if absi(a_cell.x - c.x) + absi(a_cell.y - c.y) <= StationGrid.LIGHT_RANGE:
 					anchors_to_recompute[a] = true
 		_dirty_cells.clear()
 		for anchor in anchors_to_recompute:
