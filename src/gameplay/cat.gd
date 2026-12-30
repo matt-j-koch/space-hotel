@@ -788,7 +788,11 @@ func _draw() -> void:
 		var zfont := ThemeDB.fallback_font
 		draw_string(zfont, Vector2(6, -12), "z z", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 1.0))
 	if _carrying_toy:
-		draw_circle(Vector2(10, 8), 4.0, Color("ff8fab"))
+		# CAT_TOY_CARRIED_MIRROR: toy sits on the side the cat
+		# faces — right when facing right, mirrored left when
+		# facing left (Matt, 2026-12-30).
+		var toy_x := 10.0 if _facing_right else -10.0
+		draw_circle(Vector2(toy_x, 8), 4.0, Color("ff8fab"))
 	if state == State.DEAD:
 		var font := ThemeDB.fallback_font
 		draw_string(font, Vector2(-3, 3), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
