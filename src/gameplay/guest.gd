@@ -2141,7 +2141,10 @@ func _no_meal_in_stock() -> bool:
 	if _food.kitchen_stock() > 0 or _food.vending_stock() > 0 or _food.gourmet_stock() > 0:
 		return false
 	for c in _grid.machine_cells():
-		if _grid.get_machine(c) != StationGrid.Machine.BASIC_TABLE and _grid.get_machine(c) != StationGrid.Machine.ELEGANT_TABLE and _grid.get_machine(c) != StationGrid.Machine.LARGE_TABLE:
+		# Stand rule: a 1x1 table under an overlay counts only
+		# as that overlay, so it is not a table they could sit at.
+		var counted := _grid.counted_machine_at(c)
+		if counted != StationGrid.Machine.BASIC_TABLE and counted != StationGrid.Machine.ELEGANT_TABLE and counted != StationGrid.Machine.LARGE_TABLE:
 			continue
 		if not _is_machine_usable(c):
 			continue
@@ -4243,7 +4246,9 @@ func _chat_good_chance(partner: Agent) -> float:
 ## room), the same cell-by-cell scan _is_dedicated_room uses.
 func _room_has_machine(room, machine: int) -> bool:
 	for c in room.cells:
-		if _grid.get_machine(c) == machine:
+		# Stand rule: counted identity, so a lamp/coffee stand
+		# is not a basic table for the Foodie chat bonus.
+		if _grid.counted_machine_at(c) == machine:
 			return true
 	return false
 

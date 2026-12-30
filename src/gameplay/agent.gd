@@ -1593,28 +1593,31 @@ func _default_seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector
 ## exactly as before.
 func _seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector2i]:
 	var seats := _default_seats_for_facility(anchor, machine)
-	# A coffee machine occupies its surface segment: seats beside
-	# that tile are displaced for dining/bar use (Matt, 2026-12-26).
-	# A lamp on a table/bar segment displaces the same way
-	# (Matt, 2026-12-30).
+	# A surface overlay occupies its segment: seats beside that
+	# tile are displaced for dining/bar use (coffee Matt
+	# 2026-12-26, lamp 2026-12-30, any overlay since the stand
+	# generalisation 2026-12-30). On a 1x1 table/bar every seat
+	# is beside the only segment, so the stand has no seats at
+	# all and can never be chosen as a dining/bar facility.
 	if StationGrid.is_coffee_surface(machine):
 		var kept: Array[Vector2i] = []
 		for seat in seats:
 			var displaced := false
 			for d in DIRS:
 				var n: Vector2i = seat + d
-				if (_grid.has_coffee(n) or _grid.has_lamp(n)) and _grid.machine_anchor(n) == anchor:
+				if _grid.has_surface_overlay(n) and _grid.machine_anchor(n) == anchor:
 					displaced = true
 			if not displaced:
 				kept.append(seat)
 		seats = kept
-	# A lamp on a chair/sofa segment occupies that seat: it
-	# neither pins nor serves as a seat (Matt, 2026-12-30).
-	var unlamped: Array[Vector2i] = []
+	# An overlay on a chair/sofa segment occupies that seat: it
+	# neither pins nor serves as a seat (lamp Matt 2026-12-30,
+	# generalised to any overlay the same day).
+	var unoccupied: Array[Vector2i] = []
 	for seat in seats:
-		if not _grid.has_lamp(seat):
-			unlamped.append(seat)
-	seats = unlamped
+		if not _grid.has_surface_overlay(seat):
+			unoccupied.append(seat)
+	seats = unoccupied
 	var chaired: Array[Vector2i] = []
 	for seat in seats:
 		if StationGrid.is_chair(_grid.get_machine(seat)):
@@ -1647,8 +1650,8 @@ func _unassociated_chair_cells() -> Array[Vector2i]:
 		var cell: Vector2i = c
 		if not StationGrid.is_chair(_grid.get_machine(cell)):
 			continue
-		if _grid.has_lamp(cell):
-			continue  # a lamp occupies that seat segment
+		if _grid.has_surface_overlay(cell):
+			continue  # an overlay occupies that seat segment
 		if not associated.has(cell):
 			out.append(cell)
 	return out
@@ -1912,7 +1915,7 @@ func _coffee_surface_beside(seat: Vector2i, coffee_cell: Vector2i) -> Vector2i:
 		var n: Vector2i = seat + d
 		if n == coffee_cell:
 			continue
-		if StationGrid.is_coffee_surface(_grid.get_machine(n)) and not _grid.has_surface_mess(n) and not _grid.has_coffee(n) and not _grid.has_lamp(n):
+		if StationGrid.is_coffee_surface(_grid.get_machine(n)) and not _grid.has_surface_mess(n) and not _grid.has_surface_overlay(n):
 			return _grid.machine_anchor(n)
 	return NONE_CELL
 
@@ -1926,7 +1929,7 @@ func _show_coffee_cup() -> void:
 		var display := _coffee_surface
 		var best_dist := 999999
 		for c in _grid.machine_footprint_cells(_coffee_surface):
-			if _grid.has_coffee(c) or _grid.has_lamp(c):
+			if _grid.has_surface_overlay(c):
 				continue
 			var dist: int = abs(c.x - _current_cell.x) + abs(c.y - _current_cell.y)
 			if dist < best_dist:

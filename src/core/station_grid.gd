@@ -145,10 +145,26 @@ static func is_fuel_tank(machine: int) -> bool:
 
 ## True when this machine is a table/bar surface a coffee machine
 ## can sit on (Matt, 2026-12-26). The coffee machine is an overlay
-## on one surface tile: the table/bar stays the machine of that
-## tile, so room category, seats and surface mess keep working.
+## on one surface tile; the table/bar stays the machine of that
+## tile for footprint/nav, but room identity follows the stand
+## rule below (is_stand_surface / counted_machine_at).
 static func is_coffee_surface(machine: int) -> bool:
 	return machine == Machine.BASIC_TABLE or machine == Machine.LARGE_TABLE or machine == Machine.ELEGANT_TABLE or machine == Machine.BAR
+
+
+## True when this machine is a 1x1 table/bar segment (Matt,
+## 2026-12-30, generalising the coffee stand): a 1x1 table or
+## bar occupied by anything else counts only as that thing.
+## The overlay fully occupies the only segment, so no seat
+## beside it is usable and the surface serves no meals/drinks:
+## room categories, filled needs, service bars and tier slots
+## read the overlay, never the table/bar under it (room_map
+## _machine_counts via counted_machine_at). A multi-tile
+## table (large/elegant) keeps counting as Dining with an
+## overlay on one segment: seats remain on the others.
+## Marker: SURFACE_OVERLAY_STAND_COUNTS_ONLY_OVERLAY.
+static func is_stand_surface(machine: int) -> bool:
+	return machine == Machine.BASIC_TABLE or machine == Machine.BAR
 
 
 ## True when this machine is a furniture segment a lamp can
@@ -1589,14 +1605,53 @@ func wall_light_tiles(c: Vector2i) -> Dictionary:
 		depth += 1
 	return out
 
+# --- Surface overlays (Matt, 2026-12-30) ----------------------------
+## Things that sit ON a furniture segment, occupying it: today
+## the coffee machine (table/bar) and the lamp (any furniture
+## segment, is_lamp_surface). One overlay per segment, enforced
+## by every place_* below. This registry is the single place a
+## future overlay kind (candle, nuts, ...) registers: add its
+## arm here and the stand rule, seat displacement and room
+## counts follow with no further wiring.
+## Marker: SURFACE_OVERLAY_STAND_COUNTS_ONLY_OVERLAY.
+
+## The overlay machine occupying segment `c`, or Machine.NONE.
+func surface_overlay_machine(c: Vector2i) -> int:
+	if _coffee.has(c):
+		return Machine.COFFEE
+	if _lamps.has(c):
+		return Machine.LAMP
+	return Machine.NONE
+
+
+func has_surface_overlay(c: Vector2i) -> bool:
+	return surface_overlay_machine(c) != Machine.NONE
+
+
+## The machine room identity counts at `c`: a 1x1 table/bar
+## occupied by an overlay counts only as that overlay (the
+## stand rule, is_stand_surface); every other tile counts as
+## its own machine, with any overlay on a multi-tile surface
+## or seat counted separately by the caller (room_map
+## _machine_counts). Footprint/nav/solidity still read
+## get_machine: the table under a lamp is still solid.
+func counted_machine_at(c: Vector2i) -> int:
+	var overlay := surface_overlay_machine(c)
+	if overlay != Machine.NONE and is_stand_surface(get_machine(c)):
+		return overlay
+	return get_machine(c)
+
+
 # --- Coffee machines (Matt, 2026-12-26) -------------------------------
 ## A coffee machine sits ON a table/bar tile, occupying that
-## surface segment. It is an overlay, not the tile's machine: the
-## table/bar keeps its category, seats and surface-mess blocking,
-## and coffee itself is category-neutral (absent from RoomMap's
-## category/need maps, like hygiene), so it never breaks a room
-## label. 3 cups per fill, free use and refill; wear rolls on
-## refill only. Sprite state coffee_<uses>.png shows cups left.
+## surface segment. It is an overlay, not the tile's machine:
+## on a 1x1 table/bar the stand counts only as coffee (above);
+## on a large/elegant table the table keeps its Dining identity
+## and remaining seats. Coffee itself is category-neutral
+## (absent from RoomMap's category/need maps, like hygiene),
+## so it never breaks a room label. 3 cups per fill, free use
+## and refill; wear rolls on refill only. Sprite state
+## coffee_<uses>.png shows cups left.
 const COFFEE_USES_PER_FILL := 3
 
 
@@ -1649,10 +1704,11 @@ func remove_coffee(c: Vector2i) -> bool:
 # --- Lamps (Matt, 2026-12-30) ---------------------------------------
 ## A lamp sits ON a furniture segment (is_lamp_surface),
 ## occupying that segment like a coffee machine on a table:
-## the surface keeps its category and tier count, the lamp
-## is category-neutral and counts separately (room_map
-## _machine_counts), and a seat segment under a lamp is
-## displaced. One overlay per segment (coffee or lamp).
+## on a 1x1 table/bar the stand counts only as the lamp
+## (counted_machine_at), on any other segment the surface
+## keeps its category and tier count and the lamp counts
+## separately (room_map _machine_counts); a seat segment
+## under a lamp is displaced. One overlay per segment.
 ## Marker: LAMP_ON_SURFACE.
 
 func has_lamp(c: Vector2i) -> bool:
