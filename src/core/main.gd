@@ -5040,13 +5040,22 @@ func get_alerts() -> Array:
 	if wage_bill > 0 and _credits < wage_bill:
 		out.append(_alert("wages_uncovered", 1,
 			"Credits won't cover wages"))
-	if not _rats.is_empty():
+	# ALERTS_TRADER_RATS_FIX (2026-12-30): only a rat actually
+	# in a food room is eating; rats aboard elsewhere (sealed
+	# away from any vending/kitchen/fridge) raise nothing.
+	# Click centres on that rat, not merely the first rat.
+	var eating_rat: Rat = null
+	for rat in _rats:
+		if is_instance_valid(rat) and rat.in_food_room():
+			eating_rat = rat
+			break
+	if eating_rat != null:
 		var counts := get_store_counts()
 		var meal_stock: int = int(counts["kitchen"]) \
 			+ int(counts["gourmet"]) + int(counts["vending"])
 		if meal_stock > 0:
 			out.append(_alert("rats_eating", 1,
-				"Rats eating food stores", _rats[0].current_cell()))
+				"Rats eating food stores", eating_rat.current_cell()))
 	# Unreachable blueprints only (build-held/trapping stays
 	# Events-only, Matt). The classification scan is throttled
 	# to 1/s real time: get_warnings already runs it at 4/s for
@@ -5084,8 +5093,15 @@ func get_alerts() -> Array:
 	# Green: expiring opportunities, with countdowns.
 	if _trader != null and is_instance_valid(_trader) \
 			and _trader_depart_timer < 0.0:
-		out.append(_alert("trader_docked", 2,
-			"Trader docked (%s)" % _countdown_text(_trader_stay_timer),
+		# ALERTS_TRADER_RATS_FIX (2026-12-30): the stay timer
+		# holds at 0 while needs are unmet / a use is in
+		# progress (a bed sleep is ~175s), so "(0:00)" would
+		# read as shop-closing for minutes. At 0 the trader
+		# is staying until comfortable — say so.
+		var trader_text := "Trader docked (staying)"
+		if _trader_stay_timer > 0.0:
+			trader_text = "Trader docked (%s)" % _countdown_text(_trader_stay_timer)
+		out.append(_alert("trader_docked", 2, trader_text,
 			_trader.current_cell(),
 			"Left-click: open trader shop\nRight-click: dismiss"))
 	if _applicant != null and is_instance_valid(_applicant):

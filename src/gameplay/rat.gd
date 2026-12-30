@@ -109,6 +109,17 @@ func is_alive() -> bool:
 	return state != State.DEAD
 
 
+## ALERTS_TRADER_RATS_FIX (2026-12-30): public query for the
+## "Rats eating food stores" alert — true only while this rat
+## stands in a room with a food machine, the same verdict
+## _tick_eating eats on, so a rat sealed away from food never
+## raises a present-tense eating alert.
+func in_food_room() -> bool:
+	if _grid == null or _rooms == null or not is_alive():
+		return false
+	return _room_has_food_machine()
+
+
 func take_hit(damage: float) -> bool:
 	# A shot does `damage` HP (a laser pistol does 8, which is the
 	# rat's full health, so one hit kills). Returns true when this
