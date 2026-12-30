@@ -343,6 +343,13 @@ func _on_tab_pressed(tab_id: String) -> void:
 	refresh()
 
 
+## External tab request (trader alert click, Matt 2026-12-29):
+## same state change as pressing the tab button.
+func show_tab(tab_id: String) -> void:
+	_tab = tab_id
+	refresh()
+
+
 ## Social tab (Matt, 2026-12-28): one line per agent still
 ## aboard — relationship plus that agent's latest interaction —
 ## in one scroll, so a long list never stretches the panel.

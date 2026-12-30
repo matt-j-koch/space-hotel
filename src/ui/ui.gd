@@ -523,9 +523,11 @@ func _refresh_alerts() -> void:
 		label.text = String(alert["text"])
 		var row: PanelContainer = _alert_rows[key]
 		row.visible = not _dismissed_alerts.has(key)
-		row.tooltip_text = ("Left-click: centre camera\n" \
+		var alert_tooltip := String(alert.get("tooltip", ""))
+		row.tooltip_text = alert_tooltip if not alert_tooltip.is_empty() \
+			else (("Left-click: centre camera\n" \
 			+ "Right-click: dismiss") if bool(alert["has_cell"]) \
-			else "Right-click: dismiss"
+			else "Right-click: dismiss")
 		_alert_stack.move_child(row, _alert_stack.get_child_count() - 1)
 	for key in _alert_rows.keys():
 		if not present.has(key):
@@ -562,6 +564,11 @@ func _make_alert_row(key: String, severity: int) -> void:
 func _on_alert_gui_input(event: InputEvent, key: String) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			if key == "trader_docked" and _main != null:
+				# Trader alert opens the shop, not a camera jump
+				# (Matt, 2026-12-29).
+				_main.open_trader_inspector()
+				return
 			var cell: Vector2i = _alert_cells.get(key, Vector2i(-1, -1))
 			if cell != Vector2i(-1, -1) and _main != null:
 				_main.center_camera_on_cell(cell)

@@ -4942,10 +4942,9 @@ func get_warnings() -> String:
 		lines.append("Broken wall%s can't be reached — clear the machine beside it" % ("s" if blocked_walls > 1 else ""))
 	if blocked_doors > 0:
 		lines.append("Broken door%s can't be reached — clear the machine beside it" % ("s" if blocked_doors > 1 else ""))
-	# Traders only dock at a cargo dock: with none built, no trader
-	# ever visits, so the player needs to know why the shop never comes.
-	if _rooms.cargo_dock_rooms().is_empty():
-		lines.append("No cargo dock — traders can't visit until you build one (3x3 room, 3 exterior doors)")
+	# No cargo-dock line here (Matt, 2026-12-29): that warning
+	# lives in the top-left alert stack now, with its explanation
+	# on hover — duplicating it in Events was noise.
 	return "\n".join(lines)
 
 
@@ -4973,9 +4972,10 @@ func _push_death_alert(text: String, cell: Vector2i) -> void:
 
 
 func _alert(key: String, severity: int, text: String,
-		cell: Vector2i = NONE_CELL) -> Dictionary:
+		cell: Vector2i = NONE_CELL, tooltip: String = "") -> Dictionary:
 	return {"key": key, "severity": severity, "text": text,
-		"cell": cell, "has_cell": cell != NONE_CELL}
+		"cell": cell, "has_cell": cell != NONE_CELL,
+		"tooltip": tooltip}
 
 
 func _countdown_text(seconds: float) -> String:
@@ -5006,7 +5006,9 @@ func get_alerts() -> Array:
 			event["cell"] if bool(event["has_cell"]) else NONE_CELL))
 	# Amber.
 	if _rooms.cargo_dock_rooms().is_empty():
-		out.append(_alert("no_cargo_dock", 1, "No cargo dock"))
+		out.append(_alert("no_cargo_dock", 1, "No cargo dock",
+			NONE_CELL,
+			"Traders can't visit until you build a dock (3x3 room, 3 exterior doors)"))
 	var breaches: Array = []
 	breaches.append_array(_grid.broken_wall_cells())
 	breaches.append_array(_grid.broken_door_cells())
@@ -5077,7 +5079,8 @@ func get_alerts() -> Array:
 			and _trader_depart_timer < 0.0:
 		out.append(_alert("trader_docked", 2,
 			"Trader docked (%s)" % _countdown_text(_trader_stay_timer),
-			_trader.current_cell()))
+			_trader.current_cell(),
+			"Left-click: open trader shop\nRight-click: dismiss"))
 	if _applicant != null and is_instance_valid(_applicant):
 		out.append(_alert("applicant_waiting", 2,
 			"Applicant waiting (%s)" % _countdown_text(_applicant_timer),
@@ -5368,6 +5371,17 @@ func select_person(key: String) -> void:
 	add_child(inst)
 	inst.bind(self, key, _inspector_uis.size())
 	_inspector_uis[key] = inst
+## Trader alert left-click (Matt, 2026-12-29): open (or raise)
+## the trader's inspector with the Shop tab showing — the third
+## tab is Shop for the trader kind (inspector_ui _apply_tabs).
+func open_trader_inspector() -> void:
+	if _trader == null or not is_instance_valid(_trader):
+		return
+	var key := "trader_%d" % _trader.get_instance_id()
+	select_person(key)
+	var inst: CanvasLayer = _inspector_uis.get(key)
+	if inst != null and inst.has_method("show_tab"):
+		inst.show_tab("third")
 func deselect_person(key: String) -> void:
 	if not _inspector_uis.has(key):
 		return

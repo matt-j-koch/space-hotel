@@ -38,7 +38,7 @@ class ChatBubble extends Node2D:
 			host._draw_chat_bubble(self)
 
 ## Floating feedback pops (Matt, 2026-12-28): plus/minus glyph
-## beside a credits/satisfaction icon, no numbers, rising and
+## beside a credits/reputation icon, no numbers, rising and
 ## fading over the agent. Same z band as chat bubbles.
 class PopOverlay extends Node2D:
 	var host = null
@@ -52,7 +52,7 @@ const POP_CAP := 3  # concurrent pops per agent; same kind+sign merges (refreshe
 const POP_PLUS_TEXTURE: Texture2D = preload("res://assets/icons/floating_plus.png")
 const POP_MINUS_TEXTURE: Texture2D = preload("res://assets/icons/floating_minus.png")
 const POP_CREDITS_TEXTURE: Texture2D = preload("res://assets/icons/credits.png")
-const POP_SATISFACTION_TEXTURE: Texture2D = preload("res://assets/icons/reputation.png")
+const POP_REPUTATION_TEXTURE: Texture2D = preload("res://assets/icons/reputation.png")
 
 const TILE_SIZE := 32  # must match StationView.TILE_SIZE
 const SPEED := 128.0  # px/sec, 4 tiles/sec at TILE_SIZE 32; move_toward is per-second, so diagonal steps (sqrt(2) tiles) take sqrt(2) times as long at the same ground speed
@@ -2723,7 +2723,7 @@ func _stop_chat() -> void:
 
 
 ## Queue a floating plus/minus pop (Matt, 2026-12-28): kind is
-## "credits" or "satisfaction", no numbers. Same kind+sign
+## "credits" or "reputation", no numbers. Same kind+sign
 ## already showing merges by refreshing its timer (age kept, so
 ## height does not snap back); cap POP_CAP, oldest dropped.
 ## Marker FLOATING_POPS.
@@ -2768,7 +2768,7 @@ func _redraw_pops() -> void:
 
 ## Icon + plus/minus side by side above the head, rising
 ## POP_RISE px and fading over the last third. Concurrent pops
-## fan out horizontally so credits and satisfaction read apart.
+## fan out horizontally so credits and reputation read apart.
 func _draw_pops(canvas: CanvasItem) -> void:
 	for i in _pops.size():
 		var entry: Dictionary = _pops[i]
@@ -2779,7 +2779,7 @@ func _draw_pops(canvas: CanvasItem) -> void:
 		var rise_t: float = minf(float(entry.get("age", 0.0)) / POP_DURATION, 1.0)
 		var centre := Vector2((float(i) - float(_pops.size() - 1) / 2.0) * 36.0, -36.0 - POP_RISE * rise_t)
 		var tint := Color(1.0, 1.0, 1.0, alpha)
-		var icon: Texture2D = POP_CREDITS_TEXTURE if String(entry["kind"]) == "credits" else POP_SATISFACTION_TEXTURE
+		var icon: Texture2D = POP_CREDITS_TEXTURE if String(entry["kind"]) == "credits" else POP_REPUTATION_TEXTURE
 		canvas.draw_texture_rect(icon, Rect2(centre + Vector2(-16, -8), Vector2(16, 16)), false, tint)
 		var sign_texture: Texture2D = POP_PLUS_TEXTURE if bool(entry["positive"]) else POP_MINUS_TEXTURE
 		canvas.draw_texture_rect(sign_texture, Rect2(centre + Vector2(0, -8), Vector2(16, 16)), false, tint)

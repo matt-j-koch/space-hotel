@@ -1517,11 +1517,9 @@ func _add_satisfaction(amount: float, reason: String, label: String = "", compon
 	# so completing a sleep can refund exactly that.
 	if reason == SAT_REASON_NO_FACILITY and scaled < 0.0:
 		_unavailable_malus += before - satisfaction
-	# Floating pop for discrete changes only (Matt, 2026-12-28):
-	# ambient drains/trickles and conversation (already a chat
-	# outcome glyph) never pop, and sub-1 changes are noise.
-	if absf(scaled) >= 1.0 and satisfaction != before and reason not in [SAT_REASON_STAFF, SAT_REASON_NOISE, SAT_REASON_MOOD, SAT_REASON_LIGHT_SLEEPER, SAT_REASON_SOCIALITE, SAT_REASON_RAT, SAT_REASON_LOW_NEED, SAT_REASON_GREENHOUSE, SAT_REASON_CONVERSATION]:
-		pop_feedback("satisfaction", scaled > 0.0)
+	# No satisfaction pop (Matt, 2026-12-29): it shared the
+	# reputation icon and read as reputation. The reputation
+	# pop fires once, at boarding, in _start_leaving.
 
 
 ## Record one ledger entry: per-label total plus the recent
@@ -2698,6 +2696,14 @@ func _start_leaving() -> void:
 		# Pop at boarding, while still visible at the airlock:
 		# _finish_departure frees the guest the same frame.
 		pop_feedback("credits", true)
+	# Reputation pop (Matt, 2026-12-29): the review this visit
+	# leaves behind, sign of (satisfaction - 50) — Main moves
+	# reputation by that on departure, weighted by review
+	# weight. At boarding for the same reason as the tip pop:
+	# departure frees the guest the frame reputation moves.
+	# Exactly 50 moves nothing, so no pop.
+	if satisfaction != 50.0:
+		pop_feedback("reputation", satisfaction > 50.0)
 	thought = "Boarding shuttle..."
 	if _departure_tip > 0:
 		thought += " (tipping %dcr!)" % _departure_tip
