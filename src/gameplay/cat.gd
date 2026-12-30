@@ -34,6 +34,18 @@ const DIRS: Array[Vector2i] = [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector
 ## Cat sprite in res://assets/agents/: 32x32, facing right;
 ## _draw_agent_sprite flips it when the cat moves left or down.
 const CAT_TEXTURE: Texture2D = preload("res://assets/agents/cat.png")
+## Carried cat toy (Matt, 2026-12-30): the placed toy's own
+## sprite (a pink mouse, content x1-26/y18-28 of its 32x32
+## cell), drawn at half scale in the cat's mouth. The cat art's
+## head sits x19-27/y16-24 of its cell — mouth at node ~(11, 7)
+## — so the 16x16 rect at (4, -4) puts the mouse body (rect
+## x8.5-17, y5-10.5 in node space) right at the mouth with its
+## tail trailing toward the cat. Facing left flips the rect
+## with the same -1 x transform as the cat sprite, mirroring
+## mouse and anchor together. The old radius-4 pink circle
+## spanned the whole head.
+const TOY_TEXTURE: Texture2D = preload("res://assets/machines/cat_toy.png")
+const TOY_CARRIED_RECT := Rect2(4, -4, 16, 16)
 
 enum State { WANDER, HUNTING, FLEEING, PETTING, DEAD, SLEEPING }
 ## Cat bed / toy (Matt, 2026-12-27): sleep 4 game hours in a
@@ -788,11 +800,13 @@ func _draw() -> void:
 		var zfont := ThemeDB.fallback_font
 		draw_string(zfont, Vector2(6, -12), "z z", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color(0.8, 0.85, 1.0))
 	if _carrying_toy:
-		# CAT_TOY_CARRIED_MIRROR: toy sits on the side the cat
-		# faces — right when facing right, mirrored left when
-		# facing left (Matt, 2026-12-30).
-		var toy_x := 10.0 if _facing_right else -10.0
-		draw_circle(Vector2(toy_x, 8), 4.0, Color("ff8fab"))
+		# CAT_TOY_CARRIED_SPRITE: half-scale mouse sprite in
+		# the mouth, mirrored with facing (Matt, 2026-12-30).
+		if not _facing_right:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2(-1, 1))
+		draw_texture_rect(TOY_TEXTURE, TOY_CARRIED_RECT, false, _light_tint)
+		if not _facing_right:
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if state == State.DEAD:
 		var font := ThemeDB.fallback_font
 		draw_string(font, Vector2(-3, 3), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color.WHITE)
