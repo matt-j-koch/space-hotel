@@ -20,7 +20,7 @@ signal overlay_changed(mode: int)
 
 const TILE_SIZE := 32
 
-enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
+enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD, CANDLE, NUTS }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
 
 ## Build prices, in credits. Starting credits (150, see main.gd) are
 ## set so the first fixtures fit: the starter station already has
@@ -90,6 +90,8 @@ const MACHINE_COST := {
 	StationGrid.Machine.MOUSETRAP: 5,  # Skipper pick 2026-12-27, Basics II (Matt's licence pick)
 	StationGrid.Machine.CAT_TOY: 5,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
 	StationGrid.Machine.CRYOPOD: 150,  # CRYOPOD build cost (Matt ratified proposal, 2026-12-27), Medical II
+	StationGrid.Machine.CANDLE: 5,  # tabletop candle (Matt, 2026-12-30), Basics II
+	StationGrid.Machine.NUTS: 5,  # bar-top nut bowl (Matt, 2026-12-30), Basics II
 }
 const CLOCK_COST := 15  # Skipper pick 2026-12-27, Basics II wall decor (Matt to ratify); posters/bar signs stay free test decor
 const WINDOW_COST := 2  # converting an existing external wall into a window (the wall itself cost 2cr to build)
@@ -164,6 +166,8 @@ const TOOL_FIXTURE := {
 	Tool.MOUSETRAP: StationGrid.Machine.MOUSETRAP,
 	Tool.CAT_TOY: StationGrid.Machine.CAT_TOY,
 	Tool.CRYOPOD: StationGrid.Machine.CRYOPOD,
+	Tool.CANDLE: StationGrid.Machine.CANDLE,
+	Tool.NUTS: StationGrid.Machine.NUTS,
 }
 ## Which floor variant each paint tool applies. The variant tools
 ## are NOT in TOOL_FIXTURE: they are tile tools, not machines.
@@ -228,6 +232,8 @@ const FIXTURE_LOOK := {
 	StationGrid.Machine.MOUSETRAP: {"label": "TRP", "color": Color("adb5bd")},
 	StationGrid.Machine.CAT_TOY: {"label": "TOY", "color": Color("ff8fab")},
 	StationGrid.Machine.CRYOPOD: {"label": "CRYO", "color": Color("7fd4c1")},
+	StationGrid.Machine.CANDLE: {"label": "CND", "color": Color("ffb703")},
+	StationGrid.Machine.NUTS: {"label": "NUT", "color": Color("bc6c25")},
 }
 
 ## Sprite per machine, when one exists: a single static PNG in
@@ -265,8 +271,12 @@ const MACHINE_TEXTURES := {
 	StationGrid.Machine.CAT_BED: preload("res://assets/machines/cat_bed.png"),
 	StationGrid.Machine.MOUSETRAP: preload("res://assets/machines/mousetrap.png"),  # set frame; sprung frame drawn when worn if the strip carries one
 	StationGrid.Machine.CAT_TOY: preload("res://assets/machines/cat_toy.png"),
+	StationGrid.Machine.NUTS: preload("res://assets/decor/table_nuts.png"),  # full bowl; empty drawn in _draw_tabletop
 }
 const CLOCK_TEXTURE: Texture2D = preload("res://assets/machines/clock.png")  # wall clock, south-face decor like posters (Matt, 2026-12-27)
+const CANDLE_TEXTURE: Texture2D = preload("res://assets/decor/table_candle.png")  # 256x32, 8-frame flame strip (Matt, 2026-12-30)
+const CANDLE_FPS := 25.0 / 3.0  # 120ms/frame as authored
+const NUTS_EMPTY_TEXTURE: Texture2D = preload("res://assets/decor/table_nuts_empty.png")
 
 
 ## Connected-texture sheets (128x160, 16 masks + interior, the
@@ -418,6 +428,7 @@ const MACHINE_STRIP_TEXTURES := {
 	StationGrid.Machine.WALL_LIGHT: {"textures": {"on": preload("res://assets/machines/wall_light_on.png"), "off": preload("res://assets/machines/wall_light_off.png")}, "directions": 4, "frames": 1, "fps": 0.0},
 	StationGrid.Machine.FUEL_PUMP: {"texture": preload("res://assets/machines/fuel_pump.png"), "directions": 4, "frames": 1, "fps": 0.0},  # sheet: 128x32 rotating strip, 4 direction cells
 	StationGrid.Machine.CRYOPOD: {"texture": preload("res://assets/machines/cryopod_empty.png"), "off_texture": preload("res://assets/machines/cryopod_off.png"), "directions": 1, "frames": 8, "fps": 6.25},  # CRYOPOD empty idle strip 768x64; occupied strip swapped in _draw_machine_art
+	StationGrid.Machine.CANDLE: {"texture": CANDLE_TEXTURE, "directions": 1, "frames": 8, "fps": CANDLE_FPS},  # tabletop candle strip; placed candles drawn in _draw_tabletop, strip entry serves icon/blueprint
 }
 const CRYOPOD_OCCUPIED_TEXTURE: Texture2D = preload("res://assets/machines/cryopod_occupied.png")  # 768x64, same 8-frame animation, head silhouette
 
@@ -1135,6 +1146,9 @@ func _rebuild_anim_cells() -> void:
 			# rejoins when effectively on again.
 			if frames > 1 and not (strip.has("off_texture") and not _machine_effectively_on(anchor)):
 				_anim_cells.append([anchor, frames, float(strip["fps"])])
+	for c_v in grid.candle_cells():
+		var candle_cell: Vector2i = c_v
+		_anim_cells.append([candle_cell, maxi(1, int(CANDLE_TEXTURE.get_width()) / TILE_SIZE), CANDLE_FPS])
 	for c in grid.non_space_cells():
 		if grid.get_tile(c) == StationGrid.Tile.VENT and grid.is_door_open(c):
 			_anim_cells.append([c, _vent_open_frames(), VENT_OPEN_FPS])
@@ -1263,7 +1277,7 @@ func tool_cost(tool_id: int = -1) -> int:
 			return POLISHED_WALL_COST
 		Tool.CLOCK:
 			return CLOCK_COST
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD, Tool.CANDLE, Tool.NUTS:
 			return MACHINE_COST[TOOL_FIXTURE[t]]
 	return 0
 
@@ -1600,7 +1614,7 @@ func _apply(cell: Vector2i, is_press: bool) -> void:
 			# charge only when the placement will land.
 			if grid.can_place_decor(cell, 1) and _try_spend(CLOCK_COST, "Wall clock"):
 				grid.place_decor(cell, StationGrid.Decor.CLOCK, 0, 1)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD, Tool.CANDLE, Tool.NUTS:
 			_place_machine(cell, TOOL_FIXTURE[tool])
 
 
@@ -1724,7 +1738,7 @@ func _place_machine(cell: Vector2i, machine: int) -> void:
 		if not StationGrid.is_coffee_surface(grid.get_machine(cell)):
 			build_note.emit("A coffee machine goes on a table or bar")
 			return
-		if grid.has_coffee(cell) or grid.has_lamp(cell) or grid.has_blueprint(cell):
+		if grid.has_surface_overlay(cell) or grid.has_blueprint(cell):
 			return
 		if not _try_spend(MACHINE_COST[machine], "Coffee machine"):
 			return
@@ -1738,12 +1752,29 @@ func _place_machine(cell: Vector2i, machine: int) -> void:
 		if not StationGrid.is_lamp_surface(grid.get_machine(cell)):
 			build_note.emit("A lamp goes on a table, bar, nightstand, dresser or seat")
 			return
-		if grid.has_lamp(cell) or grid.has_coffee(cell) or grid.has_blueprint(cell):
+		if grid.has_surface_overlay(cell) or grid.has_blueprint(cell):
 			return
 		if not _try_spend(MACHINE_COST[machine], "Lamp"):
 			return
 		if grid.place_blueprint(cell, StationGrid.Tile.FLOOR, machine, MACHINE_COST[machine], StationGrid.Facing.EAST):
 			build_note.emit("Lamp ordered — a staff member will build it")
+		return
+	if machine == StationGrid.Machine.CANDLE or machine == StationGrid.Machine.NUTS:
+		# Tabletop overlay (Matt, 2026-12-30): candle on a
+		# table/bar segment, nuts on a bar segment, one
+		# overlay per segment, blueprint order like coffee.
+		var candle := machine == StationGrid.Machine.CANDLE
+		var surface_ok: bool = StationGrid.is_candle_surface(grid.get_machine(cell)) if candle else StationGrid.is_nuts_surface(grid.get_machine(cell))
+		if not surface_ok:
+			build_note.emit("A candle goes on a table or bar" if candle else "A nut bowl goes on a bar")
+			return
+		if grid.has_surface_overlay(cell) or grid.has_blueprint(cell):
+			return
+		var label := "Candle" if candle else "Nut bowl"
+		if not _try_spend(MACHINE_COST[machine], label):
+			return
+		if grid.place_blueprint(cell, StationGrid.Tile.FLOOR, machine, MACHINE_COST[machine], StationGrid.Facing.EAST):
+			build_note.emit("%s ordered — a staff member will build it" % label)
 		return
 	if machine == StationGrid.Machine.WALL_LIGHT:
 		# Shared tile: a machine on the cell is fine; another
@@ -1991,6 +2022,12 @@ func _erase(cell: Vector2i) -> void:
 	elif grid.has_coffee(cell):
 		_refund_amount(MACHINE_COST[StationGrid.Machine.COFFEE])
 		grid.remove_coffee(cell)
+	elif grid.has_candle(cell):
+		_refund_amount(MACHINE_COST[StationGrid.Machine.CANDLE])
+		grid.remove_candle(cell)
+	elif grid.has_nuts(cell):
+		_refund_amount(MACHINE_COST[StationGrid.Machine.NUTS])
+		grid.remove_nuts(cell)
 	elif grid.get_machine(cell) != StationGrid.Machine.NONE:
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
 		grid.remove_machine(cell)
@@ -2366,6 +2403,7 @@ func _draw() -> void:
 	_draw_wall_lights(self)
 	_draw_coffee_machines(self)
 	_draw_lamps(self)
+	_draw_tabletop(self)
 	_draw_blueprints(self)
 	_draw_mess(self)
 	_draw_darkness(lights)
@@ -2485,12 +2523,16 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 		Tool.CLOCK:
 			return grid.can_place_decor(anchor, 1)
 		Tool.COFFEE:
-			return grid.in_bounds(anchor) and StationGrid.is_coffee_surface(grid.get_machine(anchor)) and not grid.has_coffee(anchor) and not grid.has_lamp(anchor) and not grid.has_blueprint(anchor)
+			return grid.in_bounds(anchor) and StationGrid.is_coffee_surface(grid.get_machine(anchor)) and not grid.has_surface_overlay(anchor) and not grid.has_blueprint(anchor)
 		Tool.LAMP:
-			return grid.in_bounds(anchor) and StationGrid.is_lamp_surface(grid.get_machine(anchor)) and not grid.has_lamp(anchor) and not grid.has_coffee(anchor) and not grid.has_blueprint(anchor)
+			return grid.in_bounds(anchor) and StationGrid.is_lamp_surface(grid.get_machine(anchor)) and not grid.has_surface_overlay(anchor) and not grid.has_blueprint(anchor)
+		Tool.CANDLE:
+			return grid.in_bounds(anchor) and StationGrid.is_candle_surface(grid.get_machine(anchor)) and not grid.has_surface_overlay(anchor) and not grid.has_blueprint(anchor)
+		Tool.NUTS:
+			return grid.in_bounds(anchor) and StationGrid.is_nuts_surface(grid.get_machine(anchor)) and not grid.has_surface_overlay(anchor) and not grid.has_blueprint(anchor)
 		Tool.WALL_LIGHT:
 			return grid.in_bounds(anchor) and grid.get_tile(anchor) == StationGrid.Tile.FLOOR and not grid.has_wall_light(anchor) and not grid.has_blueprint(anchor) and grid.wall_light_has_wall(anchor)
-		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD:
+		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD, Tool.CANDLE, Tool.NUTS:
 			# A machine goes on free floor. Multi-tile fixtures
 			# check every footprint tile, so a sabacc table
 			# overlapping a wall or a machine shows red.
@@ -2743,6 +2785,7 @@ func _draw_layer(canvas: CanvasItem, mode: int) -> void:
 			_draw_wall_lights(canvas)
 			_draw_coffee_machines(canvas)
 			_draw_lamps(canvas)
+			_draw_tabletop(canvas)
 			_draw_blueprints(canvas)
 			_draw_mess(canvas)
 		LayerMode.TOP:
@@ -2873,6 +2916,9 @@ func _sync_light_set(affected: Dictionary) -> void:
 	for anchor in grid.lamp_cells():
 		var a: Vector2i = anchor
 		present[a + LAMP_SOURCE_OFFSET] = true
+	for anchor in grid.candle_cells():
+		var a: Vector2i = anchor
+		present[a + CANDLE_SOURCE_OFFSET] = true
 	for anchor in _light_cache.keys():
 		var a: Vector2i = anchor
 		if not present.has(a):
@@ -2905,23 +2951,32 @@ func _sync_light_states(affected: Dictionary) -> void:
 ## recolours fixtures only; neon keeps its lettering colour.
 const WALL_SOURCE_OFFSET := Vector2i(1000, 0)  # cache key apart from a lamp/emissive sharing the cell
 const LAMP_SOURCE_OFFSET := Vector2i(2000, 0)  # cache key apart from the surface machine (and any wall light) sharing the segment cell
+const CANDLE_SOURCE_OFFSET := Vector2i(3000, 0)  # candle warm glow, apart from surface/lamp/wall keys; glow only, never fixture brightness
+
+
+func _is_candle_source(anchor: Vector2i) -> bool:
+	return anchor.x >= CANDLE_SOURCE_OFFSET.x
 
 
 func _is_lamp_source(anchor: Vector2i) -> bool:
-	return anchor.x >= LAMP_SOURCE_OFFSET.x
+	return anchor.x >= LAMP_SOURCE_OFFSET.x and not _is_candle_source(anchor)
 
 
 func _is_wall_source(anchor: Vector2i) -> bool:
-	return anchor.x >= WALL_SOURCE_OFFSET.x and not _is_lamp_source(anchor)
+	return anchor.x >= WALL_SOURCE_OFFSET.x and not _is_lamp_source(anchor) and not _is_candle_source(anchor)
 
 
 func _source_cell(anchor: Vector2i) -> Vector2i:
+	if _is_candle_source(anchor):
+		return anchor - CANDLE_SOURCE_OFFSET
 	if _is_lamp_source(anchor):
 		return anchor - LAMP_SOURCE_OFFSET
 	return anchor - WALL_SOURCE_OFFSET if _is_wall_source(anchor) else anchor
 
 
 func _is_light_source(anchor: Vector2i) -> bool:
+	if _is_candle_source(anchor):
+		return grid.has_candle(_source_cell(anchor))
 	if _is_lamp_source(anchor):
 		return grid.has_lamp(_source_cell(anchor))
 	if _is_wall_source(anchor):
@@ -2931,6 +2986,8 @@ func _is_light_source(anchor: Vector2i) -> bool:
 
 
 func _source_colour(anchor: Vector2i) -> Color:
+	if _is_candle_source(anchor):
+		return StationGrid.CANDLE_LIGHT_COLOR
 	if _is_lamp_source(anchor):
 		return effective_light_color(_source_cell(anchor))
 	if _is_wall_source(anchor):
@@ -2944,6 +3001,8 @@ func _source_colour(anchor: Vector2i) -> Color:
 
 
 func _source_intensity(anchor: Vector2i) -> float:
+	if _is_candle_source(anchor):
+		return StationGrid.CANDLE_LIGHT_INTENSITY
 	if _is_lamp_source(anchor):
 		return grid.light_intensity(_source_cell(anchor))
 	if _is_wall_source(anchor):
@@ -2959,6 +3018,8 @@ func _source_intensity(anchor: Vector2i) -> float:
 ## of the three (no switch, no power draw, never wears), so
 ## it reads on/powered/whole for as long as it is placed.
 func _source_on(anchor: Vector2i) -> bool:
+	if _is_candle_source(anchor):
+		return true
 	if _is_lamp_source(anchor):
 		return grid.lamp_on(_source_cell(anchor))
 	if _is_wall_source(anchor):
@@ -2967,6 +3028,8 @@ func _source_on(anchor: Vector2i) -> bool:
 
 
 func _source_powered(anchor: Vector2i) -> bool:
+	if _is_candle_source(anchor):
+		return true
 	if _is_lamp_source(anchor):
 		return _power == null or _power.is_lamp_powered(_source_cell(anchor))
 	if _is_wall_source(anchor):
@@ -2975,7 +3038,7 @@ func _source_powered(anchor: Vector2i) -> bool:
 
 
 func _source_worn(anchor: Vector2i) -> bool:
-	return not _is_wall_source(anchor) and not _is_lamp_source(anchor) and not grid.is_barsign(anchor) and grid.is_worn(anchor)
+	return not _is_wall_source(anchor) and not _is_lamp_source(anchor) and not _is_candle_source(anchor) and not grid.is_barsign(anchor) and grid.is_worn(anchor)
 
 
 func _light_state_changed(anchor: Vector2i) -> bool:
@@ -3015,7 +3078,9 @@ func _recompute_light(anchor: Vector2i, affected: Dictionary) -> void:
 	# (producers are powered while on), so gate worn explicitly
 	# to match the off sprite it now draws.
 	if on and powered and not _source_worn(anchor):
-		if _is_lamp_source(anchor):
+		if _is_candle_source(anchor):
+			lit = grid.candle_light_tiles(_source_cell(anchor))
+		elif _is_lamp_source(anchor):
 			lit = grid.light_tiles(_source_cell(anchor))
 		elif _is_wall_source(anchor):
 			lit = grid.wall_light_tiles(_source_cell(anchor))
@@ -3181,6 +3246,8 @@ func _collect_lights() -> Dictionary:
 		collect_anchors.append(wc + WALL_SOURCE_OFFSET)
 	for lc in grid.lamp_cells():
 		collect_anchors.append(lc + LAMP_SOURCE_OFFSET)
+	for cc in grid.candle_cells():
+		collect_anchors.append(cc + CANDLE_SOURCE_OFFSET)
 	for anchor in collect_anchors:
 		if not _is_light_source(anchor):
 			continue
@@ -3191,7 +3258,9 @@ func _collect_lights() -> Dictionary:
 		if _source_worn(anchor):
 			continue
 		var lit: Dictionary
-		if _is_lamp_source(anchor):
+		if _is_candle_source(anchor):
+			lit = grid.candle_light_tiles(_source_cell(anchor))
+		elif _is_lamp_source(anchor):
 			lit = grid.light_tiles(_source_cell(anchor))
 		elif _is_wall_source(anchor):
 			lit = grid.wall_light_tiles(_source_cell(anchor))
@@ -3659,6 +3728,23 @@ func _draw_lamps(canvas: CanvasItem) -> void:
 			modulate = light_sprite_tint(effective_light_color(cell))
 		var r := Rect2(Vector2(cell) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
 		_draw_machine_art(canvas, StationGrid.Machine.LAMP, StationGrid.Facing.EAST, r, modulate, on, cell)
+
+
+## Tabletop overlays (Matt, 2026-12-30): animated candle
+## strip (frames from texture width) and nut bowl full/empty
+## by servings left, drawn over the surface segment.
+func _draw_tabletop(canvas: CanvasItem) -> void:
+	for c in grid.candle_cells():
+		var cell: Vector2i = c
+		var frames := maxi(1, int(CANDLE_TEXTURE.get_width()) / TILE_SIZE)
+		var frame := _anim_frame(cell, frames, CANDLE_FPS)
+		var r := Rect2(Vector2(cell) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+		canvas.draw_texture_rect_region(CANDLE_TEXTURE, r, Rect2(frame * TILE_SIZE, 0, TILE_SIZE, TILE_SIZE))
+	for c in grid.nuts_cells():
+		var cell2: Vector2i = c
+		var tex: Texture2D = MACHINE_TEXTURES[StationGrid.Machine.NUTS] if grid.nuts_uses(cell2) > 0 else NUTS_EMPTY_TEXTURE
+		var r2 := Rect2(Vector2(cell2) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
+		canvas.draw_texture_rect(tex, r2, false)
 
 
 ## The rect spanning one machine's whole footprint, at full size.

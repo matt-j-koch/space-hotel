@@ -200,6 +200,8 @@ const MENU_TOOLS: Array = [
 	[StationView.Tool.MOUSETRAP, "Mousetrap", "-"],
 	[StationView.Tool.CAT_TOY, "Cat toy", "-"],
 	[StationView.Tool.CRYOPOD, "Cryopod", "-"],
+	[StationView.Tool.CANDLE, "Candle", "-"],
+	[StationView.Tool.NUTS, "Nut bowl", "-"],
 ]
 
 # Building-tab categories (Matt, 2026-12-15): [header, tools in
@@ -233,7 +235,7 @@ const MENU_CATEGORIES: Array = [
 		StationView.Tool.BASIC_TABLE, StationView.Tool.LARGE_TABLE,
 		StationView.Tool.ELEGANT_TABLE, StationView.Tool.BOOTH,
 		StationView.Tool.KITCHEN, StationView.Tool.GOURMET_KITCHEN,
-		StationView.Tool.REFRIGERATOR, StationView.Tool.VENDING, StationView.Tool.COFFEE,
+		StationView.Tool.REFRIGERATOR, StationView.Tool.VENDING, StationView.Tool.COFFEE, StationView.Tool.CANDLE,
 	]],
 	["Recreation", [
 		StationView.Tool.HOLO_CHESS, StationView.Tool.HOLOVISION,
@@ -241,7 +243,7 @@ const MENU_CATEGORIES: Array = [
 		StationView.Tool.REC_CONSOLE, StationView.Tool.BAR,
 		StationView.Tool.BEER_FRIDGE, StationView.Tool.WINE_RACK,
 		StationView.Tool.LIQUOR_SHELF,
-		StationView.Tool.JUKEBOX,
+		StationView.Tool.JUKEBOX, StationView.Tool.NUTS,
 	]],
 	["Rest", [
 		StationView.Tool.BED, StationView.Tool.DOUBLE_BED,

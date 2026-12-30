@@ -1804,6 +1804,8 @@ const TIER_ITEM_NAMES := {
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: "Very large fuel tank",
 	StationGrid.Machine.COFFEE: "Coffee machine",
 	StationGrid.Machine.CRYOPOD: "Cryopod",
+	StationGrid.Machine.CANDLE: "Candle",
+	StationGrid.Machine.NUTS: "Nut bowl",
 }
 
 

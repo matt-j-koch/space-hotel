@@ -47,7 +47,7 @@ signal blueprints_changed(cells: Array)
 enum Tile { SPACE, FLOOR, WALL, DOOR, STAFF_DOOR, WINDOW, VENT }  # SPACE = 0 so a fresh grid is empty; STAFF_DOOR appended last so existing values do not shift; WINDOW appended after it for the same reason. A WINDOW is a wall with glass in it: solid and airtight like a wall, but it lets a room see the stars. A VENT is a wall with a grille in it: solid like a wall (nobody walks through it), but air flows through it like an open door.
 ## Things placed on floor tiles. ("Machine" is a loose name: it covers every
 ## fixture, including furniture like beds. Only LIFE_SUPPORT has a power state.)
-enum Machine { NONE, LIFE_SUPPORT, BED, BASIC_TABLE, KITCHEN, VENDING, GENERATOR, MEDICAL_BED, MEDICAL_VENDING, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD }  # The generic ENTERTAINMENT box was retired by the entertainment rework (2026-11-22) and its enum slot removed, so KITCHEN and the machines after it shifted down by one; no code uses raw int Machine values. The four new entertainment machines are appended last so their values do not shift. A holovision set is a 2x1 screen, a sabacc table is 2x2, a holo-chess set is a single tile, and a telescope must sit near a window. The chair (2026-11-23) is appended after them: it is not a facility, it marks where an adjacent use happens. The reactor (2026-11-24) is appended after it: a 2x2 power block producing 40, five times a generator's 8. The potted plant (2026-11-29) is appended after it: 1x1 decor, not a facility, counts as a window for room quality; three or more in a room with no guest facility make a greenhouse. The crew bunk (2026-12-03) is a 2x1 staff-only bed, rotatable like a bed, and the rec console (2026-12-03) is a 1x1 staff-only solo recreation machine, used from an adjacent seat like a telescope. Both are appended last so their values do not shift. The 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair/table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox) is appended after them, same rule: new values go last so nothing shifts. The 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II) is appended after them, same rule. The wall light (2026-12-07) is appended after them, same rule: a 1x1 fixture mounted on an adjacent wall, emitting light that is blocked by walls, closed doors and vents (an open door lets it spill through, Matt 2026-12-14; windows let it through too, Matt 2026-12-15); its colour and intensity are stored per light. The spacesuit rack (EVA step 1, Matt ratified 2026-12-15) is appended after it, same rule: a 1x1 rack holding heavy EVA suits (Main owns the unified suit inventory, 2 suits per built rack); it fills no guest need and is not a facility.
+enum Machine { NONE, LIFE_SUPPORT, BED, BASIC_TABLE, KITCHEN, VENDING, GENERATOR, MEDICAL_BED, MEDICAL_VENDING, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD, CANDLE, NUTS }  # The generic ENTERTAINMENT box was retired by the entertainment rework (2026-11-22) and its enum slot removed, so KITCHEN and the machines after it shifted down by one; no code uses raw int Machine values. The four new entertainment machines are appended last so their values do not shift. A holovision set is a 2x1 screen, a sabacc table is 2x2, a holo-chess set is a single tile, and a telescope must sit near a window. The chair (2026-11-23) is appended after them: it is not a facility, it marks where an adjacent use happens. The reactor (2026-11-24) is appended after it: a 2x2 power block producing 40, five times a generator's 8. The potted plant (2026-11-29) is appended after it: 1x1 decor, not a facility, counts as a window for room quality; three or more in a room with no guest facility make a greenhouse. The crew bunk (2026-12-03) is a 2x1 staff-only bed, rotatable like a bed, and the rec console (2026-12-03) is a 1x1 staff-only solo recreation machine, used from an adjacent seat like a telescope. Both are appended last so their values do not shift. The 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair/table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox) is appended after them, same rule: new values go last so nothing shifts. The 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II) is appended after them, same rule. The wall light (2026-12-07) is appended after them, same rule: a 1x1 fixture mounted on an adjacent wall, emitting light that is blocked by walls, closed doors and vents (an open door lets it spill through, Matt 2026-12-14; windows let it through too, Matt 2026-12-15); its colour and intensity are stored per light. The spacesuit rack (EVA step 1, Matt ratified 2026-12-15) is appended after it, same rule: a 1x1 rack holding heavy EVA suits (Main owns the unified suit inventory, 2 suits per built rack); it fills no guest need and is not a facility.
 ## Power a machine draws while switched on, in units. A generator
 ## produces GENERATOR_OUTPUT instead, a reactor REACTOR_OUTPUT.
 ## Beds and bunks draw nothing: a bed is furniture, not a
@@ -102,6 +102,8 @@ const POWER_USE := {
 	Machine.MOUSETRAP: 0,
 	Machine.CAT_TOY: 0,
 	Machine.CRYOPOD: 3,  # CRYOPOD (Matt, 2026-12-27): premium guest-only medical/rest pod, Medical II
+	Machine.CANDLE: 0,  # tabletop candle overlay, no power (Matt, 2026-12-30)
+	Machine.NUTS: 0,  # bar-top nut bowl overlay, no power (Matt, 2026-12-30)
 }
 
 
@@ -150,6 +152,19 @@ static func is_fuel_tank(machine: int) -> bool:
 ## rule below (is_stand_surface / counted_machine_at).
 static func is_coffee_surface(machine: int) -> bool:
 	return machine == Machine.BASIC_TABLE or machine == Machine.LARGE_TABLE or machine == Machine.ELEGANT_TABLE or machine == Machine.BAR
+
+
+## Candle surface (Matt, 2026-12-30): a table or bar segment.
+## The buff spreads over the connected same-type surface, so a
+## candle on one bar segment can warm a drink served from the
+## next, while a 1x1 stand counts only as the candle.
+static func is_candle_surface(machine: int) -> bool:
+	return is_coffee_surface(machine)
+
+
+## Nut bowl surface (Matt, 2026-12-30): bar segments only.
+static func is_nuts_surface(machine: int) -> bool:
+	return machine == Machine.BAR
 
 
 ## True when this machine is a 1x1 table/bar segment (Matt,
@@ -341,7 +356,7 @@ static func uses_footprint_tile(machine: int) -> bool:
 
 
 static func uses_adjacent_seat(machine: int) -> bool:
-	return machine == Machine.COFFEE or machine == Machine.SABACC or machine == Machine.HOLO_CHESS or machine == Machine.HOLOVISION or machine == Machine.BASIC_TABLE or machine == Machine.TELESCOPE or machine == Machine.KITCHEN or machine == Machine.REC_CONSOLE or machine == Machine.ELEGANT_TABLE or machine == Machine.GOURMET_KITCHEN or machine == Machine.BAR or machine == Machine.JUKEBOX or machine == Machine.BEER_FRIDGE or machine == Machine.WINE_RACK or machine == Machine.LIQUOR_SHELF or machine == Machine.LARGE_TABLE
+	return machine == Machine.COFFEE or machine == Machine.NUTS or machine == Machine.SABACC or machine == Machine.HOLO_CHESS or machine == Machine.HOLOVISION or machine == Machine.BASIC_TABLE or machine == Machine.TELESCOPE or machine == Machine.KITCHEN or machine == Machine.REC_CONSOLE or machine == Machine.ELEGANT_TABLE or machine == Machine.GOURMET_KITCHEN or machine == Machine.BAR or machine == Machine.JUKEBOX or machine == Machine.BEER_FRIDGE or machine == Machine.WINE_RACK or machine == Machine.LIQUOR_SHELF or machine == Machine.LARGE_TABLE
 
 ## Minimum seated players for a game to start (multi-agent
 ## machines only; everything else is 1).
@@ -456,6 +471,8 @@ func wear_limit_for(machine: int) -> int:
 var _wear := {}  # Vector2i -> int uses since last repair
 var _broken := {}  # Vector2i -> true; machines that failed their rising-chance wear roll (or were smashed). Separate from _wear: the count keeps rising until a roll fails, so worn is this flag, not count >= limit (Matt, 2026-12-26)
 var _coffee := {}  # Vector2i -> {"uses": int, "refills": int, "broken": bool, "on": bool}; coffee machines overlaying a table/bar tile (Matt, 2026-12-26). uses = cups left (0..3), refills = refills since repair (wear roll input)
+var _candles := {}  # Vector2i -> true; candle overlays on table/bar segments (Matt, 2026-12-30)
+var _nuts := {}  # Vector2i -> {"uses": int}; nut bowls on bar segments, 5 servings (Matt, 2026-12-30)
 var _lamps := {}  # Vector2i -> {"on": bool}; lamps overlaying a furniture segment (LAMP_ON_SURFACE, Matt, 2026-12-30), colour/intensity in _light_color/_light_intensity keyed by the segment cell
 ## Mess kinds (Matt, 2026-12-26): floor mess on a floor tile, or
 ## surface mess (plate/drink) on a table/bar anchor, which blocks
@@ -774,6 +791,10 @@ func place_machine(c: Vector2i, machine: int, facing: int = Facing.EAST) -> bool
 		return place_coffee(c)
 	if machine == Machine.LAMP:
 		return place_lamp(c)
+	if machine == Machine.CANDLE:
+		return place_candle(c)
+	if machine == Machine.NUTS:
+		return place_nuts(c)
 	if machine == Machine.WALL_LIGHT:
 		return place_wall_light(c, facing)
 	for offset in machine_footprint(machine, facing):
@@ -814,6 +835,8 @@ func remove_machine(c: Vector2i) -> bool:
 	_broken.erase(anchor)
 	for cell in cells:
 		_coffee.erase(cell)
+		_candles.erase(cell)
+		_nuts.erase(cell)
 		if _lamps.has(cell):
 			_lamps.erase(cell)
 			_light_color.erase(cell)
@@ -1263,6 +1286,10 @@ func complete_blueprint(c: Vector2i) -> bool:
 		return true
 	if machine == Machine.COFFEE:
 		return place_coffee(c)
+	if machine == Machine.CANDLE:
+		return place_candle(c)
+	if machine == Machine.NUTS:
+		return place_nuts(c)
 	if machine == Machine.LAMP:
 		# Surface may have been erased (or given coffee)
 		# while the order waited; then it completes as a
@@ -1621,6 +1648,10 @@ func surface_overlay_machine(c: Vector2i) -> int:
 		return Machine.COFFEE
 	if _lamps.has(c):
 		return Machine.LAMP
+	if _candles.has(c):
+		return Machine.CANDLE
+	if _nuts.has(c):
+		return Machine.NUTS
 	return Machine.NONE
 
 
@@ -1684,7 +1715,7 @@ func coffee_broken(c: Vector2i) -> bool:
 ## Place a coffee machine on a table/bar tile. Fails when the tile
 ## holds no surface, already has coffee, or has a blueprint.
 func place_coffee(c: Vector2i) -> bool:
-	if not in_bounds(c) or _coffee.has(c) or _lamps.has(c) or has_blueprint(c):
+	if not in_bounds(c) or has_surface_overlay(c) or has_blueprint(c):
 		return false
 	if not is_coffee_surface(get_machine(c)):
 		return false
@@ -1729,7 +1760,7 @@ func lamp_on(c: Vector2i) -> bool:
 ## holds no lamp surface, already has an overlay (coffee or
 ## lamp), or has a blueprint.
 func place_lamp(c: Vector2i) -> bool:
-	if not in_bounds(c) or _lamps.has(c) or _coffee.has(c) or has_blueprint(c):
+	if not in_bounds(c) or has_surface_overlay(c) or has_blueprint(c):
 		return false
 	if not is_lamp_surface(get_machine(c)):
 		return false
@@ -1790,6 +1821,158 @@ func refill_coffee(c: Vector2i) -> bool:
 		_coffee[c]["broken"] = true
 	machines_changed.emit([c] if broke else [])
 	return broke
+
+
+# --- Candles and nut bowls (Matt, 2026-12-30) -----------------------
+## Tabletop overlays. One overlay per segment; category-neutral
+## (absent from RoomMap category/need/service maps), so neither
+## breaks a room label and nuts never opens hunger arrivals or a
+## Food service bar. The buff spreads across the connected
+## same-type surface (orthogonal adjacency), one buff per
+## connected surface however many candles/bowls it carries.
+## Marker: TABLETOP_CANDLE_NUTS.
+
+const NUTS_SERVINGS_PER_FILL := 5
+const CANDLE_LIGHT_RANGE := 3
+const CANDLE_LIGHT_INTENSITY := 0.45
+const CANDLE_LIGHT_COLOR := Color(1.0, 0.62, 0.28)
+
+
+func has_candle(c: Vector2i) -> bool:
+	return _candles.has(c)
+
+
+func candle_cells() -> Array:
+	return _candles.keys()
+
+
+func place_candle(c: Vector2i) -> bool:
+	if not in_bounds(c) or has_surface_overlay(c) or has_blueprint(c):
+		return false
+	if not is_candle_surface(get_machine(c)):
+		return false
+	_candles[c] = true
+	machines_changed.emit([c])
+	return true
+
+
+func remove_candle(c: Vector2i) -> bool:
+	if not _candles.has(c):
+		return false
+	_candles.erase(c)
+	machines_changed.emit([c])
+	return true
+
+
+func has_nuts(c: Vector2i) -> bool:
+	return _nuts.has(c)
+
+
+func nuts_cells() -> Array:
+	return _nuts.keys()
+
+
+func nuts_uses(c: Vector2i) -> int:
+	if not _nuts.has(c):
+		return 0
+	return int(_nuts[c].get("uses", 0))
+
+
+func place_nuts(c: Vector2i) -> bool:
+	if not in_bounds(c) or has_surface_overlay(c) or has_blueprint(c):
+		return false
+	if not is_nuts_surface(get_machine(c)):
+		return false
+	_nuts[c] = {"uses": NUTS_SERVINGS_PER_FILL}
+	machines_changed.emit([c])
+	return true
+
+
+func remove_nuts(c: Vector2i) -> bool:
+	if not _nuts.has(c):
+		return false
+	_nuts.erase(c)
+	machines_changed.emit([c])
+	return true
+
+
+func refill_nuts(c: Vector2i) -> bool:
+	if not _nuts.has(c) or nuts_uses(c) > 0:
+		return false
+	_nuts[c]["uses"] = NUTS_SERVINGS_PER_FILL
+	machines_changed.emit([])
+	return true
+
+
+## Cells of the connected same-type surface containing `c`
+## (orthogonal adjacency; a multi-tile table's footprint is one
+## piece, adjacent basic tables/bar segments join). Empty when
+## `c` holds no table/bar surface.
+func connected_surface_cells(c: Vector2i) -> Array[Vector2i]:
+	var machine := get_machine(c)
+	var out: Array[Vector2i] = []
+	if not is_coffee_surface(machine):
+		return out
+	var seen := {c: true}
+	var frontier: Array[Vector2i] = [c]
+	while not frontier.is_empty():
+		var cell: Vector2i = frontier.pop_back()
+		out.append(cell)
+		for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var n: Vector2i = cell + d
+			if seen.has(n) or not in_bounds(n) or get_machine(n) != machine:
+				continue
+			seen[n] = true
+			frontier.append(n)
+	return out
+
+
+## True when any segment of the connected surface at `c`
+## carries a candle: the one-buff-per-surface test.
+func candle_serves_surface(c: Vector2i) -> bool:
+	for cell in connected_surface_cells(c):
+		if _candles.has(cell):
+			return true
+	return false
+
+
+## Take one nut serving from any bowl on the connected bar
+## surface at `c`. One serving per drink however many bowls.
+func consume_nuts_on_surface(c: Vector2i) -> bool:
+	for cell in connected_surface_cells(c):
+		if _nuts.has(cell) and nuts_uses(cell) > 0:
+			_nuts[cell]["uses"] = nuts_uses(cell) - 1
+			machines_changed.emit([])
+			return true
+	return false
+
+
+## Warm candle glow tiles (tile -> brightness), same shape as
+## barsign_light_tiles: a small BFS from the candle segment
+## through light-passing tiles. Glow only — station_view keeps
+## it out of fixture brightness, so it never clears the
+## dark-room malus by itself.
+func candle_light_tiles(c: Vector2i) -> Dictionary:
+	var out := {}
+	if not _candles.has(c):
+		return out
+	var seen := {c: 0}
+	var frontier: Array[Vector2i] = [c]
+	while not frontier.is_empty():
+		var next_frontier: Array[Vector2i] = []
+		for cell in frontier:
+			var d: int = seen[cell]
+			out[cell] = CANDLE_LIGHT_INTENSITY * (1.0 - float(d) / float(CANDLE_LIGHT_RANGE + 1))
+			if d >= CANDLE_LIGHT_RANGE:
+				continue
+			for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var n: Vector2i = cell + dir
+				if seen.has(n) or not in_bounds(n) or not light_passes(n):
+					continue
+				seen[n] = d + 1
+				next_frontier.append(n)
+		frontier = next_frontier
+	return out
 
 
 # --- Wall decor (Matt, 2026-12-27) -----------------------------------

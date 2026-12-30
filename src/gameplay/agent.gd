@@ -1571,7 +1571,7 @@ func _default_seats_for_facility(anchor: Vector2i, machine: int) -> Array[Vector
 					anchor + Vector2i(0, -1), anchor + Vector2i(1, -1),
 					anchor + Vector2i(0, 1), anchor + Vector2i(1, 1),
 				]
-		StationGrid.Machine.COFFEE, StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.TELESCOPE, StationGrid.Machine.KITCHEN, StationGrid.Machine.BAR, StationGrid.Machine.JUKEBOX, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.REC_CONSOLE:
+		StationGrid.Machine.COFFEE, StationGrid.Machine.NUTS, StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.TELESCOPE, StationGrid.Machine.KITCHEN, StationGrid.Machine.BAR, StationGrid.Machine.JUKEBOX, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.REC_CONSOLE:
 			seats = [
 				anchor + Vector2i(0, -1), anchor + Vector2i(0, 1),
 				anchor + Vector2i(-1, 0), anchor + Vector2i(1, 0),
@@ -2500,6 +2500,19 @@ func _apply_chat_outcome(_good: bool, _glyph: String) -> void:
 	pass
 
 
+## True when seated/standing beside a table/bar surface whose
+## connected surface carries a candle (Matt, 2026-12-30):
+## +10% good-chat chance, once however many candles.
+func _near_candle() -> bool:
+	if _grid == null:
+		return false
+	for d in DIRS:
+		var n: Vector2i = _current_cell + d
+		if StationGrid.is_candle_surface(_grid.get_machine(n)) and _grid.candle_serves_surface(n):
+			return true
+	return false
+
+
 ## Generic good-chat chance: mood first (both happy best, anyone
 ## angry worst), subclass trait bonuses, room tier helps, mess
 ## hurts. Guest overrides with the exact old guest-guest formula
@@ -2519,6 +2532,8 @@ func _chat_good_chance(partner: Agent) -> float:
 	elif angry_me or angry_them:
 		chance = 0.25
 	chance += _chat_outcome_bonus() + partner._chat_outcome_bonus()
+	if _near_candle() or partner._near_candle():
+		chance += 0.10  # candlelit table (Matt, 2026-12-30)
 	chance += float(opinion_of(partner) + partner.opinion_of(self)) * 0.5 * OPINION_CHAT_ODDS_PER_POINT
 	var room := _rooms.room_at(_current_cell)
 	if room != null:

@@ -173,7 +173,7 @@ const TIER_LABELS := {
 ##   Extras I: fern, fountain, polished wall
 const TIER_MACHINES := {
 	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.SUIT_RACK],
-	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE, StationGrid.Machine.CAT_BED, StationGrid.Machine.MOUSETRAP, StationGrid.Machine.CAT_TOY],  # cat bed/mousetrap/cat toy Basics II (Matt, 2026-12-27; mousetrap his pick, bed/toy Skipper)
+	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE, StationGrid.Machine.CAT_BED, StationGrid.Machine.MOUSETRAP, StationGrid.Machine.CAT_TOY, StationGrid.Machine.CANDLE, StationGrid.Machine.NUTS],  # candle/nuts Basics II (Matt, 2026-12-30); cat bed/mousetrap/cat toy Basics II (Matt, 2026-12-27; mousetrap his pick, bed/toy Skipper)
 	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.LIFE_SUPPORT_MK_II],
 	"dining_1": [StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
 	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH, StationGrid.Machine.REFRIGERATOR],
@@ -3133,6 +3133,8 @@ func _blueprint_builds_solid(cell: Vector2i) -> bool:
 		# solidity of its own (Matt, 2026-12-30).
 		return machine != StationGrid.Machine.WALL_LIGHT \
 				and machine != StationGrid.Machine.LAMP \
+				and machine != StationGrid.Machine.CANDLE \
+				and machine != StationGrid.Machine.NUTS \
 				and machine != StationGrid.Machine.CHAIR \
 				and machine != StationGrid.Machine.ELEGANT_CHAIR \
 				and machine != StationGrid.Machine.BARSTOOL
@@ -3781,6 +3783,13 @@ func _refresh_jobs() -> void:
 	# machine gets one refill job (Cook priority in staff.gd).
 	for c in _grid.coffee_cells():
 		if _grid.coffee_uses(c) > 0 or _grid.coffee_broken(c):
+			continue
+		if not _job_exists("refill", c) and not _job_assigned("refill", c):
+			_jobs.append({"kind": "refill", "cell": c})
+	# Nut bowl refill (Matt, 2026-12-30): same refill job kind,
+	# free; staff dispatch on the overlay at the cell.
+	for c in _grid.nuts_cells():
+		if _grid.nuts_uses(c) > 0:
 			continue
 		if not _job_exists("refill", c) and not _job_assigned("refill", c):
 			_jobs.append({"kind": "refill", "cell": c})

@@ -2730,12 +2730,17 @@ func _claim_and_go(job: Dictionary, cell: Vector2i, suited_spots: bool) -> bool:
 			_release_all_claims()
 			return false
 	elif job["kind"] == "refill":
-		if not _grid.has_coffee(cell) or _grid.coffee_broken(cell) or _grid.coffee_uses(cell) > 0:
+		var refill_machine := StationGrid.Machine.COFFEE
+		if _grid.has_nuts(cell):
+			if _grid.nuts_uses(cell) > 0:
+				return false
+			refill_machine = StationGrid.Machine.NUTS
+		elif not _grid.has_coffee(cell) or _grid.coffee_broken(cell) or _grid.coffee_uses(cell) > 0:
 			return false
-		var refill_seat := _best_seat(cell, StationGrid.Machine.COFFEE)
+		var refill_seat := _best_seat(cell, refill_machine)
 		if refill_seat.is_empty():
 			return false
-		if not _claim_facility_and_tile(cell, refill_seat["seat"], StationGrid.Machine.COFFEE):
+		if not _claim_facility_and_tile(cell, refill_seat["seat"], refill_machine):
 			_release_all_claims()
 			return false
 	elif job["kind"] == "cook" or job["kind"] == "bartend":
@@ -2930,6 +2935,8 @@ func _job_label_inner(job: Dictionary) -> String:
 			return "cook a gourmet meal in the gourmet kitchen"
 		return "cook a meal in the kitchen"
 	if job["kind"] == "refill":
+		if _grid != null and _grid.has_nuts(job["cell"]):
+			return "refill the nut bowl"
 		return "refill the coffee machine"
 	if job["kind"] == "bartend":
 		return "bartend a drink at the %s" % _machine_label(_grid.get_machine(job["cell"]))
@@ -2999,6 +3006,10 @@ func _machine_label(machine: int) -> String:
 			return "fuel pump"
 		StationGrid.Machine.COFFEE:
 			return "coffee machine"
+		StationGrid.Machine.CANDLE:
+			return "candle"
+		StationGrid.Machine.NUTS:
+			return "nut bowl"
 		StationGrid.Machine.FUEL_TANK:
 			return "fuel tank"
 		StationGrid.Machine.LARGE_FUEL_TANK:
@@ -3087,7 +3098,9 @@ func _finish_work() -> void:
 		# Revalidate at completion: the machine may have been
 		# erased, broken or refilled while this member worked.
 		# Marker: REFILL_FINISHES_IN_FINISH_WORK.
-		if _grid.has_coffee(cell) and not _grid.coffee_broken(cell) and _grid.coffee_uses(cell) <= 0:
+		if _grid.has_nuts(cell):
+			_grid.refill_nuts(cell)
+		elif _grid.has_coffee(cell) and not _grid.coffee_broken(cell) and _grid.coffee_uses(cell) <= 0:
 			_grid.refill_coffee(cell)
 	elif job["kind"] == "build":
 		# Completion-moment revalidation (Matt's two-builder

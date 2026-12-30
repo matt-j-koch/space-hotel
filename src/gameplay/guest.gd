@@ -160,6 +160,9 @@ const SATISFACTION_JUKEBOX := 12.0  # a jukebox use satisfies like a sabacc game
 const SATISFACTION_SHOWER := 5.0
 const SATISFACTION_TOILET := 2.0
 const SATISFACTION_COFFEE := 4.0
+const SATISFACTION_CANDLE := 3.0  # candlelit meal/drink (Matt, 2026-12-30)
+const SATISFACTION_NUTS := 2.0  # free nut serving with a drink (Matt, 2026-12-30)
+const NUTS_HUNGER_FILL := 5.0
 ## Windows: recreation regained per second per window in the room
 ## the guest is standing in, up to WINDOW_FUN_MAX. Small on
 ## purpose: a facility refills recreation at 25/s, so a view is a
@@ -466,6 +469,8 @@ var _combat_target = null
 var _combat_melee := false
 var _use_stolen := false
 var _cryopod_rate := 1.0  # need points/sec so this cryopod use lasts CRYOPOD_USE_TIME
+var _use_candle_locked := false  # candle on connected surface at use start
+var _use_nuts_locked := false  # nut serving taken at drink start
 var _use_room_bonus_locked: Dictionary = {"amount": 0.0, "suffix": "", "label": ""}  # room bonus/malus calculated when the use starts (room as the guest found it), applied on completion alongside the locked price (Matt, 2026-12-24); aborted uses never apply it
 var _group_id := 0  # 0 means travelling alone; set by the shuttle for the first pair off it
 var _group_partner: Guest = null  # the other half of the pair, if any
@@ -2915,6 +2920,8 @@ func _start_using() -> void:
 		_decide()
 		return
 	_use_paid = false
+	_use_candle_locked = false
+	_use_nuts_locked = false
 	# Hygiene: a toilet or shower use. No need refills, no price;
 	# the timer runs the use (see _tick_using). The thought names
 	# the fixture, since _need_label("") is empty.
@@ -2980,6 +2987,7 @@ func _start_using() -> void:
 		_use_price = _meal_price(_target_cell, _meal_kind)
 		thought = "Eating a %s meal..." % _meal_kind
 		_show_serving("meal_" + _meal_kind)
+		_use_candle_locked = _grid.candle_serves_surface(_target_cell)
 	elif _use_need == "recreation" and _use_machine == StationGrid.Machine.BAR and not _drink_kind.is_empty() and _food != null:
 		# A drink is taken from the stock now, when the guest sits
 		# down at the bar: if another guest took the last one while
@@ -3001,6 +3009,10 @@ func _start_using() -> void:
 		_use_price = _drink_price(_drink_kind)
 		thought = "Drinking %s..." % _drink_kind
 		_show_serving("drink_" + _drink_kind)
+		_use_candle_locked = _grid.candle_serves_surface(_target_cell)
+		# Nuts are aboard-only: taken with a drink, never a
+		# hunger facility/demand/service (Matt, 2026-12-30).
+		_use_nuts_locked = _grid.consume_nuts_on_surface(_target_cell)
 	elif _use_need == "health" and _use_machine != StationGrid.Machine.CRYOPOD and _medical != null:
 		# A medical bed consumes one supply when the guest lies
 		# down, the same way a dining table consumes a meal. If
@@ -3229,6 +3241,13 @@ func _tick_using(delta: float) -> void:
 			if not is_zero_approx(float(room_bonus["amount"])):
 				components.append({"label": String(room_bonus["label"]), "amount": float(room_bonus["amount"])})
 			gain += float(room_bonus["amount"])
+			if _use_candle_locked:
+				gain += SATISFACTION_CANDLE
+				components.append({"label": "Candlelit", "amount": SATISFACTION_CANDLE})
+			if _use_nuts_locked:
+				gain += SATISFACTION_NUTS
+				components.append({"label": "Free nuts", "amount": SATISFACTION_NUTS})
+				hunger = minf(100.0, hunger + NUTS_HUNGER_FILL)
 			_add_satisfaction(gain, SAT_REASON_TREATMENT if _use_need == "health" else SAT_REASON_USE, "", components)
 			if _use_stolen:
 				thought = "Got away with it"
@@ -4237,6 +4256,8 @@ func _chat_good_chance(partner: Agent) -> float:
 			chance -= 0.1
 		if (has_trait(Trait.FOODIE) or other_guest.has_trait(Trait.FOODIE)) and _room_has_machine(room, StationGrid.Machine.BASIC_TABLE):
 			chance += 0.1
+	if _near_candle() or partner._near_candle():
+		chance += 0.10  # candlelit table (Matt, 2026-12-30)
 	chance += float(opinion_of(partner) + partner.opinion_of(self)) * 0.5 * OPINION_CHAT_ODDS_PER_POINT
 	return clampf(chance, 0.05, 0.95)
 
