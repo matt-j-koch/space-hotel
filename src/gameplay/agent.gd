@@ -42,9 +42,31 @@ class ChatBubble extends Node2D:
 ## fading over the agent. Same z band as chat bubbles.
 class PopOverlay extends Node2D:
 	var host = null
+	# BOARDING_POPS_DETACH (Matt, 2026-12-30): entries handed over
+	# when the host is about to be freed (a guest boarding), so the
+	# pops finish their full POP_DURATION at the airlock instead of
+	# vanishing with the guest. Empty while attached to a live host.
+	var detached_entries: Array = []
+	func _process(delta: float) -> void:
+		if detached_entries.is_empty():
+			return
+		# Real time, same rule as Agent._tick_pops.
+		var real_delta: float = delta / maxf(Engine.time_scale, 0.001)
+		for i in range(detached_entries.size() - 1, -1, -1):
+			var entry: Dictionary = detached_entries[i]
+			entry["timer"] = float(entry["timer"]) - real_delta
+			entry["age"] = float(entry.get("age", 0.0)) + real_delta
+			if float(entry["timer"]) <= 0.0:
+				detached_entries.remove_at(i)
+		if detached_entries.is_empty():
+			queue_free()
+		else:
+			queue_redraw()
 	func _draw() -> void:
 		if host != null and is_instance_valid(host):
 			host._draw_pops(self)
+		elif not detached_entries.is_empty():
+			Agent._draw_pop_entries(self, detached_entries)
 
 const POP_DURATION := 1.2  # seconds a floating pop lives, rising and fading (Matt, 2026-12-28)
 const POP_RISE := 24.0  # px risen over POP_DURATION
@@ -2766,18 +2788,50 @@ func _redraw_pops() -> void:
 		_pop_overlay.queue_redraw()
 
 
+## Hand live pops to the overlay and reparent it beside this
+## agent, so they outlive the agent being freed (guest boarding:
+## tip + reputation pops fired at _start_leaving were cut short
+## whenever the shuttle departed within POP_DURATION — Matt,
+## 2026-12-30). Remaining timer/age carry over untouched, so a
+## pop's total visible life is still exactly POP_DURATION real
+## seconds, part attached, part detached at the boarding spot.
+## Marker BOARDING_POPS_DETACH.
+func detach_pops() -> void:
+	if _pops.is_empty() or _pop_overlay == null or not is_instance_valid(_pop_overlay):
+		return
+	var parent_node := get_parent()
+	var overlay := _pop_overlay as PopOverlay
+	if parent_node == null or overlay == null:
+		return
+	overlay.detached_entries = _pops
+	overlay.host = null
+	_pops = []
+	_pop_overlay = null
+	remove_child(overlay)
+	parent_node.add_child(overlay)
+	overlay.position = position
+	overlay.reset_physics_interpolation()
+	overlay.queue_redraw()
+
+
 ## Icon + plus/minus side by side above the head, rising
 ## POP_RISE px and fading over the last third. Concurrent pops
 ## fan out horizontally so credits and reputation read apart.
 func _draw_pops(canvas: CanvasItem) -> void:
-	for i in _pops.size():
-		var entry: Dictionary = _pops[i]
+	_draw_pop_entries(canvas, _pops)
+
+
+## Shared by the attached overlay (host's _pops) and a detached
+## overlay finishing a departed guest's pops (BOARDING_POPS_DETACH).
+static func _draw_pop_entries(canvas: CanvasItem, entries: Array) -> void:
+	for i in entries.size():
+		var entry: Dictionary = entries[i]
 		var t: float = 1.0 - float(entry["timer"]) / POP_DURATION
 		var alpha: float = 1.0 if t < 0.66 else 1.0 - (t - 0.66) / 0.34
 		# Height from age (capped), not timer: a merged pop keeps
 		# rising instead of snapping back to its start height.
 		var rise_t: float = minf(float(entry.get("age", 0.0)) / POP_DURATION, 1.0)
-		var centre := Vector2((float(i) - float(_pops.size() - 1) / 2.0) * 36.0, -36.0 - POP_RISE * rise_t)
+		var centre := Vector2((float(i) - float(entries.size() - 1) / 2.0) * 36.0, -36.0 - POP_RISE * rise_t)
 		var tint := Color(1.0, 1.0, 1.0, alpha)
 		var icon: Texture2D = POP_CREDITS_TEXTURE if String(entry["kind"]) == "credits" else POP_REPUTATION_TEXTURE
 		canvas.draw_texture_rect(icon, Rect2(centre + Vector2(-16, -8), Vector2(16, 16)), false, tint)

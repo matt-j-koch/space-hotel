@@ -2728,6 +2728,11 @@ func _finish_departure() -> void:
 		credits -= _departure_tip
 		tipped.emit(_departure_tip, self)
 	_release_all_claims()
+	# Tip/reputation pops may still be mid-flight if the shuttle
+	# left within POP_DURATION of _start_leaving: detach them so
+	# they finish at the airlock instead of dying with the guest
+	# (Matt, 2026-12-30). Main queue_frees us on `departed`.
+	detach_pops()
 	state = State.IDLE
 	thought = "Left the station"
 	departed.emit(self)
