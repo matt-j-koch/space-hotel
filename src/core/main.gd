@@ -1822,6 +1822,10 @@ func _on_trader_died(trader: Trader) -> void:
 		_log("The trader died in vacuum!")
 	else:
 		_log("The trader died!")
+	# Red death alert like staff/guests (Matt, 2026-12-29):
+	# named where the trader has a name, 20s real time.
+	var trader_label: String = trader.agent_name if not trader.agent_name.is_empty() else _trader_name
+	_push_death_alert(("%s died" % trader_label) if not trader_label.is_empty() else "The trader died", trader.current_cell())
 	_release_name(_trader_name)
 	_trader_name = ""
 	Agent.clear_opinion_agent(Trader.TRADER_ID)
@@ -2077,6 +2081,9 @@ func _on_cat_died(cat: Cat) -> void:
 		_refresh_hud()
 		return
 	_log("%s the cat died." % cat.agent_name)
+	# Red death alert like staff/guests (Matt, 2026-12-29);
+	# for-sale cats returned above and never alert.
+	_push_death_alert("%s the cat died" % cat.agent_name, cat.current_cell())
 	_refresh_hud()
 
 
