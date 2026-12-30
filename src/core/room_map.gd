@@ -358,11 +358,17 @@ const ROOM_TIERS := {
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 1}], [{StationGrid.Machine.ELEGANT_CHAIR: 4}], [{"WINDOW": 1}]]},
 		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 16}], [{StationGrid.Machine.PLANT: 2}], [{"FULL_CHECKERED": 1}]]},
 	],
+	## Observation Deck ladder reworked (Matt, 2026-12-30):
+	## Top-end was 36cr in 6 tiles against 24-tile Top-ends
+	## elsewhere. Sofas do the gating (20cr, Gaming II, two
+	## seats each) at two telescopes per sofa; no plants at
+	## any tier, lamps only at Renowned (on sofa segments —
+	## a table would mix Dining in and break the pure label).
 	"Observation Deck": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{"WINDOW": 1}], [{StationGrid.Machine.TELESCOPE: 1}]]},
-		{"min_size": Vector2i(2, 2), "slots": [[{"WINDOW": 2}], [{StationGrid.Machine.TELESCOPE: 1}], [{StationGrid.Machine.CHAIR: 1}]]},
-		{"min_size": Vector2i(3, 2), "slots": [[{"WINDOW": 3}], [{StationGrid.Machine.TELESCOPE: 2}], [{StationGrid.Machine.CHAIR: 2}]]},
-		{"min_size": Vector2i(5, 3), "slots": [[{StationGrid.Machine.TELESCOPE: 5}], [{StationGrid.Machine.CHAIR: 5}], [{"WINDOW": 7}]]},
+		{"min_size": Vector2i(3, 3), "slots": [[{"WINDOW": 3}], [{StationGrid.Machine.TELESCOPE: 1}], [{StationGrid.Machine.CHAIR: 2}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{"WINDOW": 6}], [{StationGrid.Machine.TELESCOPE: 4}], [{StationGrid.Machine.SOFA: 2}]]},
+		{"min_size": Vector2i(8, 5), "slots": [[{"WINDOW": 10}], [{StationGrid.Machine.TELESCOPE: 8}], [{StationGrid.Machine.SOFA: 4}], [{StationGrid.Machine.LAMP: 2}], [{"FULL_CARPETED": 1}]]},
 	],
 	"Casino / Lounge": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.HOLO_CHESS: 1}, {StationGrid.Machine.HOLOVISION: 1}]]},
@@ -1717,6 +1723,12 @@ func _machine_counts(room: Room) -> Dictionary:
 	for c in room.cells:
 		if _grid.has_coffee(c):
 			counts[StationGrid.Machine.COFFEE] = int(counts.get(StationGrid.Machine.COFFEE, 0)) + 1
+	# Lamps overlay a furniture segment (Matt, 2026-12-30),
+	# like coffee: count them here so tier slots naming a
+	# lamp see it; category-neutral, never breaks a label.
+	for c in room.cells:
+		if _grid.has_lamp(c):
+			counts[StationGrid.Machine.LAMP] = int(counts.get(StationGrid.Machine.LAMP, 0)) + 1
 	return counts
 
 

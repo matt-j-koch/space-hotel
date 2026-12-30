@@ -1000,9 +1000,7 @@ func _update_service_lights() -> void:
 	_updating_service_lights = true
 	var seen: Dictionary = {}
 	var light_cells: Array = []
-	for anchor in _grid.machine_anchors():
-		if _grid.get_machine(anchor) == StationGrid.Machine.LAMP:
-			light_cells.append(anchor)
+	light_cells.append_array(_grid.lamp_cells())
 	light_cells.append_array(_grid.wall_light_cells())
 	for anchor in light_cells:
 		var cell: Vector2i = anchor
@@ -1031,10 +1029,10 @@ func _update_service_lights() -> void:
 ## state, so calling this once per light in the room (each
 ## sees the same flip) is harmless.
 func _set_room_lights(room: RoomMap.Room, on: bool) -> void:
-	for anchor in _grid.machine_anchors():
+	for anchor in _grid.lamp_cells():
 		var cell: Vector2i = anchor
-		if _grid.get_machine(cell) == StationGrid.Machine.LAMP and room.cells.has(cell):
-			_grid.set_machine_on(cell, on)
+		if room.cells.has(cell):
+			_grid.set_lamp_on(cell, on)
 	for anchor in _grid.wall_light_cells():
 		var cell: Vector2i = anchor
 		if room.cells.has(cell):
@@ -3131,7 +3129,10 @@ func _blueprint_builds_solid(cell: Vector2i) -> bool:
 		return false
 	var machine: int = int(bp.get("machine", StationGrid.Machine.NONE))
 	if machine != StationGrid.Machine.NONE:
+		# A lamp overlays a furniture segment and adds no
+		# solidity of its own (Matt, 2026-12-30).
 		return machine != StationGrid.Machine.WALL_LIGHT \
+				and machine != StationGrid.Machine.LAMP \
 				and machine != StationGrid.Machine.CHAIR \
 				and machine != StationGrid.Machine.ELEGANT_CHAIR \
 				and machine != StationGrid.Machine.BARSTOOL
@@ -5459,15 +5460,14 @@ func get_light(anchor: Vector2i, wall: bool = false) -> Dictionary:
 		if not _grid.has_wall_light(anchor):
 			return {}
 		return {"kind": "light", "name": "Wall Light", "color": _grid.wall_light_color(anchor), "intensity": _grid.wall_light_intensity(anchor), "on": _grid.wall_light_on(anchor)}
-	var machine: int = _grid.get_machine(anchor)
-	if machine != StationGrid.Machine.LAMP:
+	if not _grid.has_lamp(anchor):
 		return {}
 	return {
 		"kind": "light",
-		"name": String(StationGrid.Machine.keys()[machine]).capitalize(),
+		"name": "Lamp",
 		"color": _grid.light_color(anchor),
 		"intensity": _grid.light_intensity(anchor),
-		"on": _grid.is_machine_on(anchor),
+		"on": _grid.lamp_on(anchor),
 	}
 
 func set_light_color(anchor: Vector2i, color: Color, wall: bool = false) -> void:
@@ -5487,8 +5487,8 @@ func set_light_intensity(anchor: Vector2i, value: float, wall: bool = false) -> 
 func toggle_light(anchor: Vector2i, wall: bool = false) -> void:
 	if wall:
 		_grid.toggle_wall_light(anchor)
-	elif _grid.get_machine(anchor) == StationGrid.Machine.LAMP:
-		_grid.toggle_machine(anchor)
+	elif _grid.has_lamp(anchor):
+		_grid.toggle_lamp(anchor)
 	_view.request_redraw()
 
 
@@ -5597,8 +5597,8 @@ func _on_agent_clicked(cell: Vector2i) -> void:
 		# light and lamp alike.
 		if _view.picked_wall_light():
 			select_light(cell, true)
-		elif _grid.get_machine(cell) == StationGrid.Machine.LAMP:
-			select_light(_grid.machine_anchor(cell))
+		elif _grid.has_lamp(cell):
+			select_light(cell)
 		elif StationGrid.is_fuel_tank(_grid.get_machine(cell)):
 			# Tanks open their inspector; the pump has none
 			# (Matt, 2026-12-16) — the toggle above is all.
