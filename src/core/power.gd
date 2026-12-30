@@ -24,6 +24,7 @@ var _used := 0  # total power drawn by powered machines
 var _powered := {}  # Vector2i -> true; machines currently receiving power
 var _wall_light_powered := {}  # Vector2i -> true; wall-light overlay (shared tile) receiving power, keyed apart from any machine on the cell
 var _coffee_powered := {}  # Vector2i -> true; coffee machines (overlay on a table/bar tile) receiving power, keyed apart from the surface machine
+var _lamp_powered := {}  # Vector2i -> true; lamps (overlay on a furniture segment, Matt, 2026-12-30) receiving power, keyed apart from the surface machine
 var _staffbot_count := 0  # staffbots aboard, set by Main before update()
 var _powered_staffbots := 0  # staffbots currently receiving power
 var _bonus := 0  # temporary extra capacity (blue solar flare event, +50 for 60s); Main owns the timer
@@ -45,6 +46,7 @@ func update() -> void:
 	_used = 0
 	_powered.clear()
 	_coffee_powered.clear()
+	_lamp_powered.clear()
 	_wall_light_powered.clear()
 	# Life support first: air is life-or-death, so it never loses
 	# power to a bed or a vending machine. Everything else is
@@ -105,6 +107,13 @@ func update() -> void:
 			_coffee_powered[c] = true
 			remaining -= 1
 			_used += 1
+	# Lamps draw 1 each, after coffee in placement order
+	# (furniture-segment overlay, Matt, 2026-12-30).
+	for c in _grid.lamp_cells():
+		if _grid.lamp_on(c) and 1 <= remaining:
+			_lamp_powered[c] = true
+			remaining -= 1
+			_used += 1
 	# Staffbots draw last, after every machine: life support and
 	# fixtures keep their power first, and a staffbot that does not
 	# fit in what is left shuts down. Main reads
@@ -156,6 +165,12 @@ func is_coffee_powered(cell: Vector2i) -> bool:
 	return _grid.coffee_on(cell) and _coffee_powered.has(cell)
 
 
+func is_lamp_powered(cell: Vector2i) -> bool:
+	if _grid == null:
+		return true
+	return _grid.lamp_on(cell) and _lamp_powered.has(cell)
+
+
 func is_powered(cell: Vector2i) -> bool:
 	if _grid == null:
 		return true
@@ -198,6 +213,9 @@ func deficit() -> int:
 				demand += 1
 		for c in _grid.coffee_cells():
 			if _grid.coffee_on(c) and not _grid.coffee_broken(c):
+				demand += 1
+		for c in _grid.lamp_cells():
+			if _grid.lamp_on(c):
 				demand += 1
 	demand += _staffbot_count * STAFFBOT_POWER
 	return maxi(0, demand - _generated)

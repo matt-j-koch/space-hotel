@@ -145,10 +145,42 @@ static func is_fuel_tank(machine: int) -> bool:
 
 ## True when this machine is a table/bar surface a coffee machine
 ## can sit on (Matt, 2026-12-26). The coffee machine is an overlay
-## on one surface tile: the table/bar stays the machine of that
-## tile, so room category, seats and surface mess keep working.
+## on one surface tile; the table/bar stays the machine of that
+## tile for footprint/nav, but room identity follows the stand
+## rule below (is_stand_surface / counted_machine_at).
 static func is_coffee_surface(machine: int) -> bool:
 	return machine == Machine.BASIC_TABLE or machine == Machine.LARGE_TABLE or machine == Machine.ELEGANT_TABLE or machine == Machine.BAR
+
+
+## True when this machine is a 1x1 table/bar segment (Matt,
+## 2026-12-30, generalising the coffee stand): a 1x1 table or
+## bar occupied by anything else counts only as that thing.
+## The overlay fully occupies the only segment, so no seat
+## beside it is usable and the surface serves no meals/drinks:
+## room categories, filled needs, service bars and tier slots
+## read the overlay, never the table/bar under it (room_map
+## _machine_counts via counted_machine_at). A multi-tile
+## table (large/elegant) keeps counting as Dining with an
+## overlay on one segment: seats remain on the others.
+## Marker: SURFACE_OVERLAY_STAND_COUNTS_ONLY_OVERLAY.
+static func is_stand_surface(machine: int) -> bool:
+	return machine == Machine.BASIC_TABLE or machine == Machine.BAR
+
+
+## True when this machine is a furniture segment a lamp can
+## sit on (Matt, 2026-12-30: lamps need a sub-surface like
+## the coffee maker). Wider than the coffee surfaces: a
+## lamp on a nightstand/dresser is the hotel-room case, and
+## a lamp on a sofa/chair segment is what lets a Renowned
+## Observation Deck (no table — a table would mix Dining
+## in and break the pure label) or Crew Quarters carry
+## their tier lamp. One overlay per segment: a segment
+## holding coffee cannot also hold a lamp, and a lamp on a
+## seat segment displaces that seat (agent.gd).
+## Marker: LAMP_ON_SURFACE.
+static func is_lamp_surface(machine: int) -> bool:
+	return is_coffee_surface(machine) or machine == Machine.NIGHTSTAND \
+			or machine == Machine.DRESSER or is_chair(machine)
 
 ## True when this machine is a chair: a seat marker, not a
 ## facility. Any chair type pins a seat for an adjacent-use
@@ -158,12 +190,14 @@ static func is_chair(machine: int) -> bool:
 	return machine == Machine.CHAIR or machine == Machine.ELEGANT_CHAIR or machine == Machine.SOFA or machine == Machine.BARSTOOL or machine == Machine.BOOTH
 
 ## True when `machine` emits light: the wall light (mounted on a
-## wall) and the lamp (free-standing). Both share the same light
-## model — colour and intensity stored per light, glow through
-## floor only, RGB + intensity in the inspector — so the wall-light
-## code is written against this, not against WALL_LIGHT alone.
-## The wall-light placement rules (needs an adjacent wall, facing
-## snaps to it) stay wall-light-only; a lamp places anywhere.
+## wall) and the lamp (on a furniture segment, is_lamp_surface).
+## Both share the same light model — colour and intensity stored
+## per light, glow through floor only, RGB + intensity in the
+## inspector — so the wall-light code is written against this,
+## not against WALL_LIGHT alone. Both are overlays: neither is
+## the machine of its tile (wall light shares a floor cell, lamp
+## shares a furniture segment), so placement, power and counts
+## read them apart from the tile's machine.
 static func is_light_machine(machine: int) -> bool:
 	return machine == Machine.WALL_LIGHT or machine == Machine.LAMP
 
@@ -422,6 +456,7 @@ func wear_limit_for(machine: int) -> int:
 var _wear := {}  # Vector2i -> int uses since last repair
 var _broken := {}  # Vector2i -> true; machines that failed their rising-chance wear roll (or were smashed). Separate from _wear: the count keeps rising until a roll fails, so worn is this flag, not count >= limit (Matt, 2026-12-26)
 var _coffee := {}  # Vector2i -> {"uses": int, "refills": int, "broken": bool, "on": bool}; coffee machines overlaying a table/bar tile (Matt, 2026-12-26). uses = cups left (0..3), refills = refills since repair (wear roll input)
+var _lamps := {}  # Vector2i -> {"on": bool}; lamps overlaying a furniture segment (LAMP_ON_SURFACE, Matt, 2026-12-30), colour/intensity in _light_color/_light_intensity keyed by the segment cell
 ## Mess kinds (Matt, 2026-12-26): floor mess on a floor tile, or
 ## surface mess (plate/drink) on a table/bar anchor, which blocks
 ## that surface's reuse until cleaned.
@@ -737,6 +772,8 @@ func machine_is_vertical(anchor: Vector2i) -> bool:
 func place_machine(c: Vector2i, machine: int, facing: int = Facing.EAST) -> bool:
 	if machine == Machine.COFFEE:
 		return place_coffee(c)
+	if machine == Machine.LAMP:
+		return place_lamp(c)
 	if machine == Machine.WALL_LIGHT:
 		return place_wall_light(c, facing)
 	for offset in machine_footprint(machine, facing):
@@ -777,6 +814,10 @@ func remove_machine(c: Vector2i) -> bool:
 	_broken.erase(anchor)
 	for cell in cells:
 		_coffee.erase(cell)
+		if _lamps.has(cell):
+			_lamps.erase(cell)
+			_light_color.erase(cell)
+			_light_intensity.erase(cell)
 	if _mess.has(anchor):
 		_mess.erase(anchor)
 		mess_changed.emit()
@@ -794,6 +835,9 @@ func is_machine_on(c: Vector2i) -> bool:
 func toggle_machine(c: Vector2i) -> void:
 	if not _machines.has(c) and _wall_lights.has(c):
 		toggle_wall_light(c)
+		return
+	if _lamps.has(c):
+		toggle_lamp(c)
 		return
 	if _coffee.has(c):
 		_coffee[c]["on"] = not bool(_coffee[c].get("on", true))
@@ -875,36 +919,34 @@ const BARSIGN_LIGHT_COLORS: Array[Color] = [
 ]
 
 func light_color(c: Vector2i) -> Color:
-	if get_machine(c) == Machine.LAMP:
-		return _light_color.get(machine_anchor(c), LIGHT_DEFAULT_COLOR)
+	if _lamps.has(c):
+		return _light_color.get(c, LIGHT_DEFAULT_COLOR)
 	if _wall_lights.has(c):
 		return wall_light_color(c)
 	return _light_color.get(machine_anchor(c), LIGHT_DEFAULT_COLOR)
 
 func light_intensity(c: Vector2i) -> float:
-	if get_machine(c) == Machine.LAMP:
-		return float(_light_intensity.get(machine_anchor(c), LIGHT_DEFAULT_INTENSITY))
+	if _lamps.has(c):
+		return float(_light_intensity.get(c, LIGHT_DEFAULT_INTENSITY))
 	if _wall_lights.has(c):
 		return wall_light_intensity(c)
 	return float(_light_intensity.get(machine_anchor(c), LIGHT_DEFAULT_INTENSITY))
 
 func set_light_color(c: Vector2i, color: Color) -> void:
-	if get_machine(c) != Machine.LAMP and _wall_lights.has(c):
+	if not _lamps.has(c) and _wall_lights.has(c):
 		set_wall_light_color(c, color)
 		return
-	var anchor := machine_anchor(c)
-	if not is_light_machine(get_machine(anchor)):
+	if not _lamps.has(c):
 		return
-	_light_color[anchor] = Color(clampf(color.r, 0.0, 1.0), clampf(color.g, 0.0, 1.0), clampf(color.b, 0.0, 1.0))
+	_light_color[c] = Color(clampf(color.r, 0.0, 1.0), clampf(color.g, 0.0, 1.0), clampf(color.b, 0.0, 1.0))
 
 func set_light_intensity(c: Vector2i, value: float) -> void:
-	if get_machine(c) != Machine.LAMP and _wall_lights.has(c):
+	if not _lamps.has(c) and _wall_lights.has(c):
 		set_wall_light_intensity(c, value)
 		return
-	var anchor := machine_anchor(c)
-	if not is_light_machine(get_machine(anchor)):
+	if not _lamps.has(c):
 		return
-	_light_intensity[anchor] = clampf(value, 0.0, 1.0)
+	_light_intensity[c] = clampf(value, 0.0, 1.0)
 
 
 ## True when light travels through tile `c`: floor, window
@@ -943,14 +985,14 @@ func light_passes(c: Vector2i) -> bool:
 ## light is switched off.
 func light_tiles(c: Vector2i) -> Dictionary:
 	var out := {}
-	var anchor := machine_anchor(c)
-	if get_machine(anchor) != Machine.LAMP and _wall_lights.has(c):
+	var anchor := c
+	if not _lamps.has(c) and _wall_lights.has(c):
 		return wall_light_tiles(c)
-	if not is_light_machine(get_machine(anchor)):
+	if not _lamps.has(c):
 		return out
-	if not is_machine_on(anchor):
+	if not lamp_on(c):
 		return out
-	var intensity := light_intensity(anchor)
+	var intensity := light_intensity(c)
 	if intensity <= 0.0:
 		return out
 	var seen := {anchor: 0}
@@ -1221,6 +1263,11 @@ func complete_blueprint(c: Vector2i) -> bool:
 		return true
 	if machine == Machine.COFFEE:
 		return place_coffee(c)
+	if machine == Machine.LAMP:
+		# Surface may have been erased (or given coffee)
+		# while the order waited; then it completes as a
+		# no-op, like a wall light whose wall went away.
+		return place_lamp(c)
 	if machine == Machine.WALL_LIGHT:
 		# Mounting wall may have been erased/decorated while
 		# the order waited; then it completes as a no-op.
@@ -1558,14 +1605,53 @@ func wall_light_tiles(c: Vector2i) -> Dictionary:
 		depth += 1
 	return out
 
+# --- Surface overlays (Matt, 2026-12-30) ----------------------------
+## Things that sit ON a furniture segment, occupying it: today
+## the coffee machine (table/bar) and the lamp (any furniture
+## segment, is_lamp_surface). One overlay per segment, enforced
+## by every place_* below. This registry is the single place a
+## future overlay kind (candle, nuts, ...) registers: add its
+## arm here and the stand rule, seat displacement and room
+## counts follow with no further wiring.
+## Marker: SURFACE_OVERLAY_STAND_COUNTS_ONLY_OVERLAY.
+
+## The overlay machine occupying segment `c`, or Machine.NONE.
+func surface_overlay_machine(c: Vector2i) -> int:
+	if _coffee.has(c):
+		return Machine.COFFEE
+	if _lamps.has(c):
+		return Machine.LAMP
+	return Machine.NONE
+
+
+func has_surface_overlay(c: Vector2i) -> bool:
+	return surface_overlay_machine(c) != Machine.NONE
+
+
+## The machine room identity counts at `c`: a 1x1 table/bar
+## occupied by an overlay counts only as that overlay (the
+## stand rule, is_stand_surface); every other tile counts as
+## its own machine, with any overlay on a multi-tile surface
+## or seat counted separately by the caller (room_map
+## _machine_counts). Footprint/nav/solidity still read
+## get_machine: the table under a lamp is still solid.
+func counted_machine_at(c: Vector2i) -> int:
+	var overlay := surface_overlay_machine(c)
+	if overlay != Machine.NONE and is_stand_surface(get_machine(c)):
+		return overlay
+	return get_machine(c)
+
+
 # --- Coffee machines (Matt, 2026-12-26) -------------------------------
 ## A coffee machine sits ON a table/bar tile, occupying that
-## surface segment. It is an overlay, not the tile's machine: the
-## table/bar keeps its category, seats and surface-mess blocking,
-## and coffee itself is category-neutral (absent from RoomMap's
-## category/need maps, like hygiene), so it never breaks a room
-## label. 3 cups per fill, free use and refill; wear rolls on
-## refill only. Sprite state coffee_<uses>.png shows cups left.
+## surface segment. It is an overlay, not the tile's machine:
+## on a 1x1 table/bar the stand counts only as coffee (above);
+## on a large/elegant table the table keeps its Dining identity
+## and remaining seats. Coffee itself is category-neutral
+## (absent from RoomMap's category/need maps, like hygiene),
+## so it never breaks a room label. 3 cups per fill, free use
+## and refill; wear rolls on refill only. Sprite state
+## coffee_<uses>.png shows cups left.
 const COFFEE_USES_PER_FILL := 3
 
 
@@ -1598,7 +1684,7 @@ func coffee_broken(c: Vector2i) -> bool:
 ## Place a coffee machine on a table/bar tile. Fails when the tile
 ## holds no surface, already has coffee, or has a blueprint.
 func place_coffee(c: Vector2i) -> bool:
-	if not in_bounds(c) or _coffee.has(c) or has_blueprint(c):
+	if not in_bounds(c) or _coffee.has(c) or _lamps.has(c) or has_blueprint(c):
 		return false
 	if not is_coffee_surface(get_machine(c)):
 		return false
@@ -1613,6 +1699,71 @@ func remove_coffee(c: Vector2i) -> bool:
 	_coffee.erase(c)
 	machines_changed.emit([c])
 	return true
+
+
+# --- Lamps (Matt, 2026-12-30) ---------------------------------------
+## A lamp sits ON a furniture segment (is_lamp_surface),
+## occupying that segment like a coffee machine on a table:
+## on a 1x1 table/bar the stand counts only as the lamp
+## (counted_machine_at), on any other segment the surface
+## keeps its category and tier count and the lamp counts
+## separately (room_map _machine_counts); a seat segment
+## under a lamp is displaced. One overlay per segment.
+## Marker: LAMP_ON_SURFACE.
+
+func has_lamp(c: Vector2i) -> bool:
+	return _lamps.has(c)
+
+
+func lamp_cells() -> Array:
+	return _lamps.keys()
+
+
+func lamp_on(c: Vector2i) -> bool:
+	if not _lamps.has(c):
+		return false
+	return bool(_lamps[c].get("on", true))
+
+
+## Place a lamp on a furniture segment. Fails when the tile
+## holds no lamp surface, already has an overlay (coffee or
+## lamp), or has a blueprint.
+func place_lamp(c: Vector2i) -> bool:
+	if not in_bounds(c) or _lamps.has(c) or _coffee.has(c) or has_blueprint(c):
+		return false
+	if not is_lamp_surface(get_machine(c)):
+		return false
+	_lamps[c] = {"on": true}
+	_light_color[c] = LIGHT_DEFAULT_COLOR
+	_light_intensity[c] = LIGHT_DEFAULT_INTENSITY
+	machines_changed.emit([c])
+	return true
+
+
+func remove_lamp(c: Vector2i) -> bool:
+	if not _lamps.has(c):
+		return false
+	_lamps.erase(c)
+	_light_color.erase(c)
+	_light_intensity.erase(c)
+	machines_changed.emit([c])
+	return true
+
+
+func toggle_lamp(c: Vector2i) -> void:
+	if not _lamps.has(c):
+		return
+	_lamps[c]["on"] = not lamp_on(c)
+	machines_changed.emit([])
+
+
+## Set a lamp's on state outright (service-hours lights
+## follow, main.gd). No-op when already in that state.
+func set_lamp_on(c: Vector2i, on: bool) -> void:
+	if not _lamps.has(c) or lamp_on(c) == on:
+		return
+	_lamps[c]["on"] = on
+	machines_changed.emit([])
 
 
 ## Take one cup. Returns false when empty, broken or switched off.

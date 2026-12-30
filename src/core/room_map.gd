@@ -358,11 +358,17 @@ const ROOM_TIERS := {
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 1}], [{StationGrid.Machine.ELEGANT_CHAIR: 4}], [{"WINDOW": 1}]]},
 		{"min_size": Vector2i(8, 8), "slots": [[{StationGrid.Machine.ELEGANT_TABLE: 2}], [{StationGrid.Machine.ELEGANT_CHAIR: 16}], [{StationGrid.Machine.PLANT: 2}], [{"FULL_CHECKERED": 1}]]},
 	],
+	## Observation Deck ladder reworked (Matt, 2026-12-30):
+	## Top-end was 36cr in 6 tiles against 24-tile Top-ends
+	## elsewhere. Sofas do the gating (20cr, Gaming II, two
+	## seats each) at two telescopes per sofa; no plants at
+	## any tier, lamps only at Renowned (on sofa segments —
+	## a table would mix Dining in and break the pure label).
 	"Observation Deck": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{"WINDOW": 1}], [{StationGrid.Machine.TELESCOPE: 1}]]},
-		{"min_size": Vector2i(2, 2), "slots": [[{"WINDOW": 2}], [{StationGrid.Machine.TELESCOPE: 1}], [{StationGrid.Machine.CHAIR: 1}]]},
-		{"min_size": Vector2i(3, 2), "slots": [[{"WINDOW": 3}], [{StationGrid.Machine.TELESCOPE: 2}], [{StationGrid.Machine.CHAIR: 2}]]},
-		{"min_size": Vector2i(5, 3), "slots": [[{StationGrid.Machine.TELESCOPE: 5}], [{StationGrid.Machine.CHAIR: 5}], [{"WINDOW": 7}]]},
+		{"min_size": Vector2i(3, 3), "slots": [[{"WINDOW": 3}], [{StationGrid.Machine.TELESCOPE: 1}], [{StationGrid.Machine.CHAIR: 2}]]},
+		{"min_size": Vector2i(6, 4), "slots": [[{"WINDOW": 6}], [{StationGrid.Machine.TELESCOPE: 4}], [{StationGrid.Machine.SOFA: 2}]]},
+		{"min_size": Vector2i(8, 5), "slots": [[{"WINDOW": 10}], [{StationGrid.Machine.TELESCOPE: 8}], [{StationGrid.Machine.SOFA: 4}], [{StationGrid.Machine.LAMP: 2}], [{"FULL_CARPETED": 1}]]},
 	],
 	"Casino / Lounge": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.HOLO_CHESS: 1}, {StationGrid.Machine.HOLOVISION: 1}]]},
@@ -1691,23 +1697,29 @@ func _machine_counts(room: Room) -> Dictionary:
 			continue
 		if _grid.machine_anchor(c) != c:
 			continue
-		# COFFEE_STAND_COUNTS_ONLY_COFFEE (Matt, 2026-12-27):
-		# a 1x1 table/bar fully occupied by a coffee machine
-		# is a coffee stand — seats displaced, serves no
-		# meals or drinks — so it counts only as COFFEE
-		# (below), never as BASIC_TABLE/BAR. Categories, filled
-		# needs, service bars (and their light schedule) and
-		# tier slots all derive from these counts, so the
-		# stand mixes no function, opens no Food/Fun bar,
-		# and fills no Dining/Bar slot anywhere. Coffee on
-		# a large/elegant table keeps counting as Dining:
-		# seats remain.
-		if (m == StationGrid.Machine.BASIC_TABLE or m == StationGrid.Machine.BAR) and _grid.has_coffee(c):
+		# SURFACE_OVERLAY_STAND_COUNTS_ONLY_OVERLAY (Matt,
+		# 2026-12-30, generalising COFFEE_STAND_COUNTS_ONLY_COFFEE
+		# 2026-12-27): a 1x1 table/bar occupied by anything
+		# else — coffee, a lamp, any future surface overlay —
+		# counts only as that thing. Seats beside it are all
+		# displaced, it serves no meals or drinks, so the
+		# surface itself is skipped here and the overlay is
+		# counted below. Categories, filled needs, service
+		# bars (and their light schedule) and tier slots all
+		# derive from these counts, so the stand mixes no
+		# function, opens no Food/Fun bar, and fills no
+		# Dining/Bar slot anywhere: a lamp on a basic table
+		# in an Observation Deck no longer mixes Dining in.
+		# An overlay on a large/elegant table keeps counting
+		# as Dining: seats remain on the other segments.
+		if StationGrid.is_stand_surface(m) and _grid.has_surface_overlay(c):
 			continue
 		counts[m] = int(counts.get(m, 0)) + 1
-	# Coffee machines overlay a table/bar tile, so they are not in
-	# the anchor scan above; count them here (category-neutral:
-	# absent from CATEGORY/NEED maps, never breaks a label).
+	# Surface overlays (coffee, lamp, future kinds) sit on a
+	# furniture segment, so they are not in the anchor scan
+	# above; count them here through the grid registry so
+	# tier slots naming one see it. Category-neutral: absent
+	# from CATEGORY/NEED maps, never breaks a label.
 	# Wall lights overlay a floor cell another machine may
 	# share; count them here (tier slots naming a wall light
 	# still see it, categories never read it).
@@ -1715,8 +1727,9 @@ func _machine_counts(room: Room) -> Dictionary:
 		if _grid.has_wall_light(c):
 			counts[StationGrid.Machine.WALL_LIGHT] = int(counts.get(StationGrid.Machine.WALL_LIGHT, 0)) + 1
 	for c in room.cells:
-		if _grid.has_coffee(c):
-			counts[StationGrid.Machine.COFFEE] = int(counts.get(StationGrid.Machine.COFFEE, 0)) + 1
+		var overlay := _grid.surface_overlay_machine(c)
+		if overlay != StationGrid.Machine.NONE:
+			counts[overlay] = int(counts.get(overlay, 0)) + 1
 	return counts
 
 
