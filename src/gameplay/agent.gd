@@ -436,13 +436,14 @@ const BRAWL_PAIR_COOLDOWN := 60.0
 # retune): same faction Very Positive +10 (Friendly, below the
 # Close floor), Positive +6 (Friendly threshold), Slightly
 # Negative -4 (low Neutral: one bad chat reaches Dislike), Very
-# Negative -8 (Dislike: brawler brawl gate open, insult risk,
-# non-brawlers do not fight on sight), Hates -14 (Hostile).
+# Negative -10 (Dislike: brawler brawl gate open, insult risk;
+# non-brawlers need two bad chats, -10 -> -12 -> -14, to cross
+# the -13 fight gate, Matt 2026-12-30), Hates -14 (Hostile).
 const FACTION_OPINION_VERY_POSITIVE := 10
 const FACTION_OPINION_POSITIVE := 6
 const FACTION_OPINION_NEUTRAL := 0
 const FACTION_OPINION_SLIGHTLY_NEGATIVE := -4
-const FACTION_OPINION_VERY_NEGATIVE := -8
+const FACTION_OPINION_VERY_NEGATIVE := -10
 const FACTION_OPINION_HATES := -14
 # Offset matrix [from_faction][to_faction], faction ids in
 # Guest.Faction order (Outer Fleet, Rim Confederacy, Symber
@@ -452,8 +453,8 @@ const FACTION_OPINION_HATES := -14
 # are not opinion-eligible, so Hates only bites if a pirate (or
 # a factioned trader) ever joins the opinion system.
 const FACTION_OPINION_OFFSETS := [
-	[10, -8, 6, -4, -14],
-	[-8, 10, -4, 6, -14],
+	[10, -10, 6, -4, -14],
+	[-10, 10, -4, 6, -14],
 	[6, -4, 10, 0, 0],
 	[-4, 6, 0, 10, -14],
 	[-14, -14, 0, -14, 10],
