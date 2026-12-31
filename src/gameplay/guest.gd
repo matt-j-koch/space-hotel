@@ -650,7 +650,11 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 	# own wallet and weights.
 	# Faction first (Matt, 2026-12-30): uniform over the four
 	# guest factions, and it weights the personality rolls below.
+	# Registered with the opinion store so guest pairs start at
+	# their factions' relation offset (FACTION_OPINION_OFFSETS
+	# in agent.gd); staff/trader carry no faction.
 	faction = randi() % GUEST_FACTION_COUNT
+	register_opinion_faction(guest_id, faction)
 	_traits.clear()
 	for personality in TRAIT_CHANCES:
 		if randf() * 100.0 < _trait_chance(int(personality)):

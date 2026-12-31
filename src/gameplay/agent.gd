@@ -412,10 +412,17 @@ func agent_id() -> int:
 	return -1
 
 # --- Agent-agent opinion (Matt, 2026-12-23) -------------------------------
-# -20..+20, default 0, staff/guests/trader only. Static store keyed
-# by agent_id (ids never reused; trader id 2000 is the recurring
+# -20..+20, staff/guests/trader only. Static store keyed by
+# agent_id (ids never reused; trader id 2000 is the recurring
 # character). No agent references are stored, so nothing can dangle
 # when someone departs or dies. Main decays + prunes at midnight.
+# Faction baseline (Matt, 2026-12-30): a guest pair's opinion
+# starts at their factions' relation offset (sheet Factions tab)
+# and _opinions stores only the personal delta on top of it, so
+# midnight decay returns a pair toward its baseline, never past
+# it. Staff (loyal to the station) and the trader carry no
+# faction, so their pairs keep baseline 0. Marker
+# FACTION_OPINION_OFFSETS.
 const OPINION_MIN := -20
 const OPINION_MAX := 20
 const OPINION_CHAT_GOOD := 2
@@ -425,7 +432,34 @@ const OPINION_INSULT_CHANCE := 0.3
 const OPINION_INSULT_EXTRA := -3
 const BRAWL_TRIGGER_CHANCE := 0.25
 const BRAWL_PAIR_COOLDOWN := 60.0
-static var _opinions := {}  # "from_id:to_id" -> int
+# Relation-tier offsets (Skipper proposal, flagged for Matt to
+# retune): same faction Very Positive +10 (Friendly, below the
+# Close floor), Positive +6 (Friendly threshold), Slightly
+# Negative -4 (low Neutral: one bad chat reaches Dislike), Very
+# Negative -8 (Dislike: brawler brawl gate open, insult risk,
+# non-brawlers do not fight on sight), Hates -14 (Hostile).
+const FACTION_OPINION_VERY_POSITIVE := 10
+const FACTION_OPINION_POSITIVE := 6
+const FACTION_OPINION_NEUTRAL := 0
+const FACTION_OPINION_SLIGHTLY_NEGATIVE := -4
+const FACTION_OPINION_VERY_NEGATIVE := -8
+const FACTION_OPINION_HATES := -14
+# Offset matrix [from_faction][to_faction], faction ids in
+# Guest.Faction order (Outer Fleet, Rim Confederacy, Symber
+# Corporation, Tiankong Zhi Ren, Space Pirates); relations are
+# symmetric on the sheet, diagonal is same-faction Very
+# Positive. The Pirates row/column is inert for now: raiders
+# are not opinion-eligible, so Hates only bites if a pirate (or
+# a factioned trader) ever joins the opinion system.
+const FACTION_OPINION_OFFSETS := [
+	[10, -8, 6, -4, -14],
+	[-8, 10, -4, 6, -14],
+	[6, -4, 10, 0, 0],
+	[-4, 6, 0, 10, -14],
+	[-14, -14, 0, -14, 10],
+]
+static var _opinions := {}  # "from_id:to_id" -> personal delta int, on top of the faction baseline
+static var _opinion_factions := {}  # agent_id -> faction id, guests only (registered in Guest.setup)
 static var _opinion_daily := {}  # "kind:from_id:to_id" -> true, cleared at midnight
 # Interaction log for the inspector Social tab (Matt, 2026-12-24):
 # agent_id -> Array of {other_id, other_name, delta, label}, oldest
@@ -454,10 +488,27 @@ static func _pair_key(a_id: int, b_id: int) -> String:
 	return "%d:%d" % [mini(a_id, b_id), maxi(a_id, b_id)]
 
 
+## Guests register their faction here at setup so the static
+## store can price the baseline without holding agent refs.
+static func register_opinion_faction(agent_id_value: int, faction_id: int) -> void:
+	if agent_id_value >= 0 and faction_id >= 0 and faction_id < FACTION_OPINION_OFFSETS.size():
+		_opinion_factions[agent_id_value] = faction_id
+
+
+## The faction-relation baseline for a pair: 0 unless both
+## sides carry a registered faction (guest-guest today).
+static func faction_opinion_offset(from_id: int, to_id: int) -> int:
+	if not _opinion_factions.has(from_id) or not _opinion_factions.has(to_id):
+		return 0
+	var row: Array = FACTION_OPINION_OFFSETS[int(_opinion_factions[from_id])]
+	return int(row[int(_opinion_factions[to_id])])
+
+
 static func opinion_between(from_id: int, to_id: int) -> int:
 	if from_id == to_id or from_id < 0 or to_id < 0:
 		return 0
-	return int(_opinions.get(_opinion_key(from_id, to_id), 0))
+	var personal: int = int(_opinions.get(_opinion_key(from_id, to_id), 0))
+	return clampi(faction_opinion_offset(from_id, to_id) + personal, OPINION_MIN, OPINION_MAX)
 
 
 static func register_opinion_names(names: Dictionary) -> void:
@@ -471,12 +522,16 @@ static func add_opinion_ids(from_id: int, to_id: int, delta: int, label: String 
 	if from_id == to_id or from_id < 0 or to_id < 0 or delta == 0:
 		return
 	var key := _opinion_key(from_id, to_id)
-	var before: int = int(_opinions.get(key, 0))
+	var offset: int = faction_opinion_offset(from_id, to_id)
+	var before: int = clampi(offset + int(_opinions.get(key, 0)), OPINION_MIN, OPINION_MAX)
 	var value: int = clampi(before + delta, OPINION_MIN, OPINION_MAX)
-	if value == 0:
+	# Store only the personal delta over the faction baseline;
+	# back at baseline means no entry, however far from 0 that is.
+	var personal: int = value - offset
+	if personal == 0:
 		_opinions.erase(key)
 	else:
-		_opinions[key] = value
+		_opinions[key] = personal
 	# Log the delta that actually applied (clamping at +-20 can
 	# shrink it to nothing; a no-op earns no log line).
 	var applied: int = value - before
@@ -505,6 +560,7 @@ static func add_opinion_daily(kind: String, from_id: int, to_id: int, delta: int
 static func clear_opinion_agent(agent_id_value: int) -> void:
 	_opinion_log.erase(agent_id_value)
 	_opinion_names.erase(agent_id_value)
+	_opinion_factions.erase(agent_id_value)
 	for key in _opinions.keys():
 		var parts: PackedStringArray = String(key).split(":")
 		if parts.size() == 2 and (int(parts[0]) == agent_id_value or int(parts[1]) == agent_id_value):
@@ -538,7 +594,11 @@ static func relationships_for(agent_id_value: int, names: Dictionary) -> Array:
 		var other_id := int(parts[1])
 		if not names.has(other_id):
 			continue
-		var value := int(_opinions[key])
+		# Effective opinion (faction baseline + personal delta).
+		# Baseline-only pairs have no stored entry and do not
+		# list: the Social tab stays interactions, not a roster
+		# of every guest aboard.
+		var value: int = opinion_between(agent_id_value, other_id)
 		if value == 0:
 			continue
 		rows.append({"other_id": other_id, "name": String(names[other_id]), "value": value, "tier": opinion_tier_name(value)})
@@ -566,11 +626,13 @@ static func social_log_for(agent_id_value: int, names: Dictionary) -> Array:
 	return out
 
 
-## Midnight: decay 1 toward 0 (close pairs stop at +13 so bonded
-## friendships do not drift to strangers), clear daily gates, and
-## prune entries for agents no longer aboard. Trader id 2000 is
-## always kept: the recurring character's relationships persist
-## between visits.
+## Midnight: decay the personal delta 1 toward the faction
+## baseline (baseline 0 for staff/trader pairs, as before),
+## except close pairs stop at effective +13 so bonded
+## friendships do not drift to strangers, whatever their
+## baseline. Clear daily gates, prune entries for agents no
+## longer aboard. Trader id 2000 is always kept: the recurring
+## character's relationships persist between visits.
 static func opinion_midnight(aboard_ids: Array) -> void:
 	_opinion_daily.clear()
 	var keep := {2000: true}
@@ -582,22 +644,28 @@ static func opinion_midnight(aboard_ids: Array) -> void:
 	for id_value in _opinion_names.keys():
 		if not keep.has(int(id_value)):
 			_opinion_names.erase(id_value)
+	for id_value in _opinion_factions.keys():
+		if not keep.has(int(id_value)):
+			_opinion_factions.erase(id_value)
 	for key in _opinions.keys():
 		var parts: PackedStringArray = String(key).split(":")
 		if parts.size() != 2 or not keep.has(int(parts[0])) or not keep.has(int(parts[1])):
 			_opinions.erase(key)
 			continue
-		var value := int(_opinions[key])
-		if value > 13:
-			value -= 1
-		elif value > 0 and value < 13:
-			value -= 1
-		elif value < 0:
-			value += 1
-		if value == 0:
+		var personal := int(_opinions[key])
+		var effective: int = clampi(faction_opinion_offset(int(parts[0]), int(parts[1])) + personal, OPINION_MIN, OPINION_MAX)
+		if effective > 13:
+			personal -= 1
+		elif effective == 13:
+			pass  # close floor: holds even over a negative baseline
+		elif personal > 0:
+			personal -= 1
+		elif personal < 0:
+			personal += 1
+		if personal == 0:
 			_opinions.erase(key)
 		else:
-			_opinions[key] = value
+			_opinions[key] = personal
 
 
 ## Opinion participation hooks. Bots/cats/rats/raiders never take
