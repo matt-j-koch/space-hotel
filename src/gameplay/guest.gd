@@ -1998,6 +1998,17 @@ func _decide() -> void:
 	if _try_start_petting():
 		status_changed.emit()
 		return
+	# BLOCKED_GUEST_LEAVES_AIRLOCK (Matt, 2026-12-30): a fresh
+	# guest decides from the airlock, and when no service is free
+	# the idle wait below left them standing there — chats never
+	# start in an airlock (Agent._try_start_chat), and the tile
+	# stays held against the next shuttle. Walk just inside the
+	# station and wait there instead, thought preserved, deciding
+	# again on arrival; there the guest is chat-eligible like any
+	# other waiter. Broke/content guests already wander out.
+	if _leave_airlock_to_wait():
+		status_changed.emit()
+		return
 	# Do not stop on a tile another guest holds. This matters when
 	# _decide() interrupted the guest mid-walk (target fixture gone,
 	# path invalidated): its current tile may be a POI tile another
@@ -2630,6 +2641,41 @@ func _wait_for_airlock(message: String) -> void:
 	else:
 		_move_off_occupied_tile()
 	status_changed.emit()
+
+
+## BLOCKED_GUEST_LEAVES_AIRLOCK: when _decide() finds no free
+## service while the guest is still in an airlock / EVA airlock /
+## cargo dock, walk to the nearest breathable empty floor tile
+## outside those rooms and decide again on arrival, instead of
+## idling where chats cannot start. Returns false outside those
+## rooms or when no such tile is claimable/reachable, leaving the
+## caller's idle wait untouched. The blocked thought is kept.
+func _leave_airlock_to_wait() -> bool:
+	var room := _rooms.room_at(_current_cell)
+	if room == null or not (room.is_airlock or room.is_eva_airlock or room.is_cargo_dock):
+		return false
+	for cell in _nearest_breathable_cells():
+		if cell == _current_cell:
+			continue
+		if _grid.get_machine(cell) != StationGrid.Machine.NONE:
+			continue
+		var cell_room := _rooms.room_at(cell)
+		if cell_room == null or cell_room.is_airlock or cell_room.is_eva_airlock or cell_room.is_cargo_dock:
+			continue
+		var path := _path_to(cell)
+		if path.is_empty():
+			continue
+		if not _claim_tile_only(cell):
+			continue
+		_target_cell = cell
+		_use_need = ""
+		_use_machine = StationGrid.Machine.NONE
+		_path = path
+		_path_index = 0
+		state = State.WANDER
+		_decide_on_arrival = true
+		return true
+	return false
 
 
 ## Walk to the nearest breathable tile this guest can actually claim,
