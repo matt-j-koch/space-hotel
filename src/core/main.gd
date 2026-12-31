@@ -5148,7 +5148,11 @@ func get_people(include_social: bool = false) -> Array:
 	# and update it in place. Fields a kind does not have are -1
 	# (numbers) or "" (text). "trait" is the personality
 	# ("Germophobe" / "Workaholic" / "" — bots, raiders and rats
-	# have none; a guest with no trait gets ""). "sat_ledger" is
+	# have none; a guest with no trait gets ""). "faction" /
+	# "faction_id" (Matt, 2026-12-30): the guest faction name and
+	# Guest.Faction value; raiders are Space Pirates; staff
+	# (loyal to the station), trader, bots, rats and cats carry
+	# "" / -1. "sat_ledger" is
 	# the guest's satisfaction ledger (label -> total moved) and
 	# "sat_recent" its recent entries (oldest first, capped in
 	# guest.gd); {} / [] for other kinds. "last_job" is the label of a staff
@@ -5178,6 +5182,8 @@ func get_people(include_social: bool = false) -> Array:
 			"name": guest.agent_name if not guest.agent_name.is_empty() else "Guest %d" % guest.guest_id,
 			"detail": detail,
 			"trait": guest.trait_names_text(),
+			"faction": guest.faction_name(),
+			"faction_id": guest.faction,
 			"hp": int(guest.health),
 			"max_hp": 100,
 			"sat": int(guest.satisfaction),
@@ -5215,6 +5221,8 @@ func get_people(include_social: bool = false) -> Array:
 			"name": member.agent_name if not member.agent_name.is_empty() else _staff_label(member),
 			"detail": ("Applicant — %dcr" % StationEvents.APPLICANT_COST) if member == _applicant else ("For sale" if member.is_for_sale else member._skills_text()),
 			"trait": "" if member.is_bot else Staff.TRAIT_NAMES[member._trait],
+			"faction": "",
+			"faction_id": -1,
 			"hp": int(member.health),
 			"max_hp": 100,
 			"sat": -1,
@@ -5261,6 +5269,8 @@ func get_people(include_social: bool = false) -> Array:
 			"name": raider.agent_name if not raider.agent_name.is_empty() else "Raider",
 			"detail": "Pistol" if raider.weapon == Raider.Weapon.PISTOL else "Sword",
 			"trait": "",
+			"faction": Guest.FACTION_NAMES[Guest.Faction.SPACE_PIRATES],
+			"faction_id": Guest.Faction.SPACE_PIRATES,
 			"hp": int(raider.health),
 			"max_hp": int(Raider.MAX_HEALTH),
 			"sat": -1,
@@ -5288,6 +5298,8 @@ func get_people(include_social: bool = false) -> Array:
 			"name": "Rat %d" % (i + 1),
 			"detail": "",
 			"trait": "",
+			"faction": "",
+			"faction_id": -1,
 			"hp": int(rat.health),
 			"max_hp": int(Rat.MAX_HEALTH),
 			"sat": -1,
@@ -5314,6 +5326,8 @@ func get_people(include_social: bool = false) -> Array:
 			"name": cat.agent_name if not cat.agent_name.is_empty() else "Cat",
 			"detail": "For sale" if cat.is_for_sale else "",
 			"trait": "",
+			"faction": "",
+			"faction_id": -1,
 			"hp": int(cat.health),
 			"max_hp": int(Cat.MAX_HEALTH),
 			"sat": -1,
@@ -5349,6 +5363,8 @@ func get_people(include_social: bool = false) -> Array:
 			"name": _trader.agent_name if not _trader.agent_name.is_empty() else "Trader",
 			"detail": "Trader",
 			"trait": "",
+			"faction": "",
+			"faction_id": -1,
 			"hp": int(_trader.health),
 			"max_hp": 100,
 			"sat": -1,

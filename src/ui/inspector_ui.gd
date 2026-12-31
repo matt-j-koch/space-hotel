@@ -35,6 +35,16 @@ var _main: Node = null
 const NEED_ICON_REST: Texture2D = preload("res://assets/icons/rest.png")
 const NEED_ICON_HUNGER: Texture2D = preload("res://assets/icons/hunger.png")
 const NEED_ICON_FUN: Texture2D = preload("res://assets/icons/fun.png")
+# Faction icons (Matt, 2026-12-30), indexed by Guest.Faction:
+# Outer Fleet, Rim Confederacy, Symber Corporation, Tiankong
+# Zhi Ren, Space Pirates (raiders). Marker FACTION_ICONS.
+const FACTION_ICONS: Array[Texture2D] = [
+	preload("res://assets/icons/icon_fleet.png"),
+	preload("res://assets/icons/icon_confederacy.png"),
+	preload("res://assets/icons/icon_symber.png"),
+	preload("res://assets/icons/icon_tiankong.png"),
+	preload("res://assets/icons/icon_raiders.png"),
+]
 var _person_key: String = ""  # get_people() key of the agent this copy shows, or "light:x,y" for a light
 var _light_anchor := Vector2i(-1, -1)
 var _light_is_wall := false  # wall-light overlay vs lamp sharing the cell  # light cell when this copy inspects a light, else (-1,-1)
@@ -209,8 +219,24 @@ func _value_bar_row(parent: Control, label_text: String, bar_width: float, fixed
 
 func _build_inspector() -> void:
 	var body: VBoxContainer = %InspectorContent
+	# Faction icon next to the name at the top (Matt,
+	# 2026-12-30), before the name label; hidden for agents
+	# with no faction (staff/trader/bot/rat/cat, lights, fuel).
+	# Mouse-ignored so header dragging still works over it.
+	var faction_icon := TextureRect.new()
+	faction_icon.custom_minimum_size = Vector2(20, 20)
+	faction_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	faction_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	faction_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	faction_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	faction_icon.visible = false
+	%InspectorHeader.add_child(faction_icon)
+	%InspectorHeader.move_child(faction_icon, 0)
+	_insp["faction_icon"] = faction_icon
 	# Overview order (Matt, 2026-12-28): need bars, HP bar,
-	# trait(s), credits/spent/stay, thought/action.
+	# trait(s), credits/spent/stay, thought/action. Faction
+	# name sits between the HP bar and the personalities
+	# (Matt, 2026-12-30).
 	var needs_row := HBoxContainer.new()
 	needs_row.add_theme_constant_override("separation", 8)
 	body.add_child(needs_row)
@@ -222,6 +248,10 @@ func _build_inspector() -> void:
 	_insp["hp_row"] = hp_parts["row"]
 	_insp["hp_bar"] = hp_parts["bar"]
 	_insp["hp_value"] = hp_parts["value"]
+	var faction_label := Label.new()
+	faction_label.add_theme_font_size_override("font_size", 14)
+	body.add_child(faction_label)
+	_insp["faction"] = faction_label
 	var personality := Label.new()
 	personality.add_theme_font_size_override("font_size", 14)
 	body.add_child(personality)
@@ -647,6 +677,8 @@ func _refresh_fuel_machine() -> void:
 	panel.visible = true
 	%InspectorName.text = String(d["name"])
 	(_insp["personality"] as Label).visible = false
+	(_insp["faction"] as Label).visible = false
+	(_insp["faction_icon"] as TextureRect).visible = false
 	(_insp["needs_row"] as HBoxContainer).visible = false
 	(_insp["hp_row"] as HBoxContainer).visible = false
 	(_insp["sat_row"] as HBoxContainer).visible = false
@@ -705,6 +737,18 @@ func refresh() -> void:
 	%InspectorName.text = String(d["name"])
 	var tab := _apply_tabs(kind)
 	var overview: bool = tab == "overview"
+	# Faction icon by the name + faction name on Overview
+	# between HP and personalities (Matt, 2026-12-30).
+	# faction_id -1 (staff/trader/bot/rat/cat) hides both.
+	var faction_id: int = int(d.get("faction_id", -1))
+	var faction_icon: TextureRect = _insp["faction_icon"] as TextureRect
+	faction_icon.visible = faction_id >= 0 and faction_id < FACTION_ICONS.size()
+	if faction_icon.visible:
+		faction_icon.texture = FACTION_ICONS[faction_id]
+	var faction_label: Label = _insp["faction"] as Label
+	var faction_name: String = String(d.get("faction", ""))
+	faction_label.visible = overview and not faction_name.is_empty()
+	faction_label.text = faction_name
 	var personality: String = String(d.get("trait", ""))
 	var personality_label: Label = _insp["personality"] as Label
 	personality_label.visible = overview and not personality.is_empty()
@@ -845,6 +889,8 @@ func _refresh_light() -> void:
 	panel.visible = true
 	%InspectorName.text = String(d["name"])
 	(_insp["personality"] as Label).visible = false
+	(_insp["faction"] as Label).visible = false
+	(_insp["faction_icon"] as TextureRect).visible = false
 	(_insp["needs_row"] as HBoxContainer).visible = false
 	(_insp["hp_row"] as HBoxContainer).visible = false
 	(_insp["sat_row"] as HBoxContainer).visible = false

@@ -314,6 +314,38 @@ const TRAIT_NAMES: Array[String] = ["", "Germophobe", "Light Sleeper", "Foodie",
 ## several, capped at MAX_TRAITS (Matt, same day). Existing five
 ## stay 10% each.
 const MAX_TRAITS := 2
+## Factions (Matt, 2026-12-30; Factions sheet tab): every guest
+## is assigned one of the four guest factions at random in
+## setup() — no purpose weighting yet, quests/rep come later.
+## SPACE_PIRATES is never rolled for a guest; it exists so
+## raiders carry a faction identity for the inspector icon.
+## Marker FACTIONS.
+enum Faction { OUTER_FLEET, RIM_CONFEDERACY, SYMBER_CORPORATION, TIANKONG_ZHI_REN, SPACE_PIRATES }
+const FACTION_NAMES: Array[String] = ["Outer Fleet", "Rim Confederacy", "Symber Corporation", "Tiankong Zhi Ren", "Space Pirates"]
+const GUEST_FACTION_COUNT := 4  # the first four; pirates are raiders only
+## Personality pools per faction (Factions sheet tab): common
+## personalities roll more often for members, uncommon less.
+## Skipper proposal implemented (Matt suggested 5-10%): +5
+## percentage points for common, -5 for uncommon, floored at
+## 1% so an uncommon personality never becomes impossible
+## (e.g. Outer Fleet Gunslinger 4->9%, Monk 2->1%; Symber
+## Desperado 2->7%, Brawler 5->1%). Unlisted personalities
+## roll at their sheet chance. Flagged for Matt to retune.
+const FACTION_COMMON_BONUS := 5.0  # percentage points
+const FACTION_UNCOMMON_PENALTY := 5.0  # percentage points
+const FACTION_CHANCE_FLOOR := 1.0  # percent
+const FACTION_COMMON_TRAITS := {
+	Faction.OUTER_FLEET: [Trait.GUNSLINGER, Trait.DRUNK, Trait.SOCIALITE],
+	Faction.RIM_CONFEDERACY: [Trait.SPACER, Trait.IMPULSIVE, Trait.BRAWLER],
+	Faction.SYMBER_CORPORATION: [Trait.DESPERADO, Trait.HIGH_ROLLER, Trait.FOODIE],
+	Faction.TIANKONG_ZHI_REN: [Trait.HEALER, Trait.THIEF, Trait.ASCETIC],
+}
+const FACTION_UNCOMMON_TRAITS := {
+	Faction.OUTER_FLEET: [Trait.SLOB, Trait.ASCETIC, Trait.MONK],
+	Faction.RIM_CONFEDERACY: [Trait.GERMOPHOBE, Trait.FOODIE, Trait.SOCIALITE],
+	Faction.SYMBER_CORPORATION: [Trait.ASCETIC, Trait.HEALER, Trait.BRAWLER],
+	Faction.TIANKONG_ZHI_REN: [Trait.GUNSLINGER, Trait.DESPERADO, Trait.HIGH_ROLLER],
+}
 const TRAIT_CHANCES := {Trait.GERMOPHOBE: 10, Trait.LIGHT_SLEEPER: 10, Trait.FOODIE: 10, Trait.SOCIALITE: 10, Trait.IMPULSIVE: 10, Trait.SLOB: 8, Trait.ASCETIC: 5, Trait.GUNSLINGER: 4, Trait.DESPERADO: 2, Trait.THIEF: 5, Trait.HEALER: 5, Trait.SPACER: 5, Trait.MONK: 2, Trait.GAMER: 5, Trait.BRAWLER: 5, Trait.DRUNK: 8, Trait.HIGH_ROLLER: 3}
 ## Guest archetypes, now under the hood (the Customers tab): an
 ## archetype is only a set of weights — comfort, satisfaction
@@ -425,6 +457,7 @@ const VIP_WALLET_MIN := 300
 const VIP_WALLET_MAX := 450
 
 var guest_id := -1
+var faction: int = Faction.OUTER_FLEET  # rolled in setup(); one of the four guest factions
 var archetype: int = Archetype.TRADER
 var purpose: int = Purpose.DINER
 var satisfaction := 50.0
@@ -534,6 +567,26 @@ func trait_names_text() -> String:
 	return ", ".join(names)
 
 
+## This guest's faction display name (inspector Overview).
+func faction_name() -> String:
+	return FACTION_NAMES[faction]
+
+
+## Personality roll chance (percent) for this guest's faction:
+## sheet chance, +FACTION_COMMON_BONUS points if the personality
+## is common for the faction, -FACTION_UNCOMMON_PENALTY if
+## uncommon, floored at FACTION_CHANCE_FLOOR. FACTIONS.
+func _trait_chance(personality: int) -> float:
+	var chance := float(TRAIT_CHANCES[personality])
+	var common: Array = FACTION_COMMON_TRAITS.get(faction, [])
+	var uncommon: Array = FACTION_UNCOMMON_TRAITS.get(faction, [])
+	if common.has(personality):
+		chance += FACTION_COMMON_BONUS
+	elif uncommon.has(personality):
+		chance -= FACTION_UNCOMMON_PENALTY
+	return maxf(FACTION_CHANCE_FLOOR, chance)
+
+
 ## Monk pays nothing; a broke Thief steals. Budget for facility
 ## search: effectively unlimited in both cases.
 func _payment_budget() -> int:
@@ -595,9 +648,12 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 	# normally" from Main) is derived from the wallet band; the
 	# archetype is not a free choice any more. A VIP keeps its
 	# own wallet and weights.
+	# Faction first (Matt, 2026-12-30): uniform over the four
+	# guest factions, and it weights the personality rolls below.
+	faction = randi() % GUEST_FACTION_COUNT
 	_traits.clear()
 	for personality in TRAIT_CHANCES:
-		if randf() * 100.0 < float(TRAIT_CHANCES[personality]):
+		if randf() * 100.0 < _trait_chance(int(personality)):
 			_traits.append(int(personality))
 	# Cap at MAX_TRAITS: shuffle-keep rather than first-rolled, so
 	# no personality is favoured by TRAIT_CHANCES order. The trim
