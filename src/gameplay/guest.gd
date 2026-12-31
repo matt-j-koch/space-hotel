@@ -1950,8 +1950,8 @@ func _decide() -> void:
 	# This is the root cause, so it overrides the thoughts
 	# above (the helpers already skip closed facilities, so
 	# unaffordable/messy/no-stock cannot be about a closed
-	# room). The guest waits here — idle, re-deciding every
-	# 2s — rather than wandering as if broke, and the
+	# room). The guest wanders while waiting like any blocked
+	# guest (BLOCKED_GUEST_WANDERS below), and the
 	# no-facility penalty below applies as usual (once per
 	# 10s): closed is the station failing to provide, and
 	# an exhausted guest suffers for it by design. The
@@ -1998,14 +1998,25 @@ func _decide() -> void:
 	if _try_start_petting():
 		status_changed.emit()
 		return
-	# BLOCKED_GUEST_LEAVES_AIRLOCK (Matt, 2026-12-30): a fresh
-	# guest decides from the airlock, and when no service is free
-	# the idle wait below left them standing there — chats never
-	# start in an airlock (Agent._try_start_chat), and the tile
-	# stays held against the next shuttle. Walk just inside the
-	# station and wait there instead, thought preserved, deciding
-	# again on arrival; there the guest is chat-eligible like any
-	# other waiter. Broke/content guests already wander out.
+	# BLOCKED_GUEST_WANDERS (Matt, 2026-12-30): a blocked guest
+	# wanders like a broke one instead of idling in place — they
+	# drift through the station, chat-eligible, and decide again
+	# on arrival, so a freed service is picked up at the next
+	# wander's end. The blocked thought ("No food free" etc.) is
+	# preserved over the wander/coffee/hygiene thoughts
+	# _start_wander sets, so the reason for waiting stays legible.
+	# Wander targets already exclude airlocks, so a fresh guest
+	# deciding from the airlock walks inside (the earlier
+	# BLOCKED_GUEST_LEAVES_AIRLOCK fix); _leave_airlock_to_wait
+	# stays as the fallback when wandering finds no tile.
+	var blocked_thought := thought
+	_start_wander()
+	if state == State.WANDER or state == State.TO_FACILITY:
+		thought = blocked_thought
+		if state == State.WANDER:
+			_decide_on_arrival = true
+		status_changed.emit()
+		return
 	if _leave_airlock_to_wait():
 		status_changed.emit()
 		return
