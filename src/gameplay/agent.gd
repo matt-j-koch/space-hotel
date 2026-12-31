@@ -2488,6 +2488,15 @@ func _chat_outcome_bonus() -> float:
 	return 0.0
 
 
+## Foodie personality hook (guests only): chatting in a room with
+## a basic table is +0.1 good-chat chance, whichever kind the
+## partner is. PERSONALITY_CHAT_DISPATCH (2026-12-30): this used
+## to live only in Guest's guest-guest override, so a Foodie
+## chatting with staff/trader got nothing.
+func _chat_foodie() -> bool:
+	return false
+
+
 func _chat_funny_chance() -> float:
 	return 0.15
 
@@ -2539,6 +2548,13 @@ func _chat_good_chance(partner: Agent) -> float:
 	if room != null:
 		if room.quality_tier > 0:
 			chance += 0.05 * float(room.quality_tier)
+		# Foodie over a meal (PERSONALITY_CHAT_DISPATCH): counted
+		# identity, so a lamp/coffee stand is not a basic table.
+		if _chat_foodie() or partner._chat_foodie():
+			for c in room.cells:
+				if _grid.counted_machine_at(c) == StationGrid.Machine.BASIC_TABLE:
+					chance += 0.1
+					break
 		for c in room.cells:
 			if _grid.has_mess(c):
 				chance -= 0.1

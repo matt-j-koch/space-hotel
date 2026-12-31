@@ -4090,6 +4090,10 @@ func _chat_outcome_bonus() -> float:
 	return bonus
 
 
+func _chat_foodie() -> bool:
+	return has_trait(Trait.FOODIE)
+
+
 func _chat_funny_chance() -> float:
 	return 0.35 if has_trait(Trait.SOCIALITE) else 0.15
 
@@ -4267,12 +4271,17 @@ func _finish_petting() -> void:
 	_stop_petting()
 
 
-## Good-chat odds. Guest-guest keeps the exact pre-rework
-## weighted roll: mood first (both happy is best, anyone angry
-## is worst), then same archetype, travelling together,
-## Socialite, Impulsive, VIP/Backpacker snobbery, room tier,
+## Good-chat odds. Guest-guest keeps the pre-rework weighted
+## roll: mood first (both happy is best, anyone angry is
+## worst), then same archetype, travelling together, the
+## personality bonuses, VIP/Backpacker snobbery, room tier,
 ## mess, Foodie over a meal. Guest-staff uses Agent's generic
-## mood/trait/room roll.
+## mood/trait/room roll. PERSONALITY_CHAT_DISPATCH
+## (2026-12-30): personality bonuses come from
+## _chat_outcome_bonus() on both sides — the old inline
+## Socialite/Impulsive lines silently dropped the Brawler
+## (-0.1) and Drunk (+0.05) bonuses in guest-guest chats,
+## the most common pairing.
 func _chat_good_chance(partner: Agent) -> float:
 	if not (partner is Guest):
 		return super._chat_good_chance(partner)
@@ -4294,14 +4303,7 @@ func _chat_good_chance(partner: Agent) -> float:
 		chance += 0.1
 	if is_instance_valid(_group_partner) and _group_partner == partner:
 		chance += 0.15
-	if has_trait(Trait.SOCIALITE):
-		chance += 0.1
-	if other_guest.has_trait(Trait.SOCIALITE):
-		chance += 0.1
-	if has_trait(Trait.IMPULSIVE):
-		chance -= 0.1
-	if other_guest.has_trait(Trait.IMPULSIVE):
-		chance -= 0.1
+	chance += _chat_outcome_bonus() + other_guest._chat_outcome_bonus()
 	if (archetype == Archetype.VIP and other_guest.archetype == Archetype.BACKPACKER) or (archetype == Archetype.BACKPACKER and other_guest.archetype == Archetype.VIP):
 		chance -= 0.15
 	var room := _rooms.room_at(_current_cell)
