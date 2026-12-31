@@ -141,7 +141,10 @@ func dark_hit_penalty() -> float:
 ## room for CHAT_MIN_TIME..CHAT_MAX_TIME, speakers alternating,
 ## then an outcome glyph shows for CHAT_OUTCOME_TIME. Numbers
 ## are Skipper's picks, flagged for Matt: 0.22 per 2s roll per
-## agent, 15s personal cooldown, 60s same-pair cooldown.
+## agent, 15s personal cooldown, 25s same-pair cooldown
+## (Matt, 2026-12-30: 60s allowed one chat per short visit and
+## stalled faction-feud escalation; 25s lets a pair chat 2-3
+## times in a Gambler visit).
 const CHAT_ROLL_INTERVAL := 2.0
 const CHAT_CHANCE := 0.22
 const CHAT_RANGE_TILES := 3  # Chebyshev tiles, same room
@@ -151,7 +154,7 @@ const CHAT_MAX_TIME := 5.5
 const CHAT_SPEAKER_SWAP := 1.4  # seconds per speaker turn; initiator speaks first
 const CHAT_OUTCOME_TIME := 1.6
 const CHAT_PERSONAL_COOLDOWN := 15.0
-const CHAT_PAIR_COOLDOWN := 60.0
+const CHAT_PAIR_COOLDOWN := 25.0  # CHAT_PAIR_COOLDOWN_25
 const CHAT_CANCEL_RETRY := 3.0  # personal hold after a fizzled chat, so passing agents do not re-roll at once
 const CHAT_BUBBLE_Z := 100  # over agents and machines (both z 0)
 const CHAT_BUBBLE_OFFSET := Vector2(16, -24)  # bubble centre: half a tile right, 24px up (Matt, 2026-12-22 screenshot tweak); flips to -16 near the right screen edge
