@@ -1195,13 +1195,13 @@ func _breathable_signature() -> String:
 ## _decide); at 0 HP they die on the spot. Traders lose no
 ## satisfaction from being hurt — they have none — so this only
 ## touches health.
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, cause: String = "Killed by a raider") -> void:
 	if state == State.DEAD or state == State.BOARDED:
 		return
 	health -= amount
 	if health <= 0.0:
 		health = 0.0
-		_die("Killed by a raider")
+		_die(cause)
 		return
 	status_changed.emit()
 

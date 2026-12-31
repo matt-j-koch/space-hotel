@@ -75,6 +75,7 @@ var _start_raider_approach: Callable = Callable()  # Main's raider approach star
 ## - "spawn_rats": (room: RoomMap.Room, count: int) -> int spawned
 ## - "applicant_arrive": () -> bool (false: no airlock cell / one already waiting)
 ## - "start_flare": (blue: bool) -> void (power bonus + light override, Main-timed)
+## - "kill_agents_in_blast": (cells: Array) -> int killed (Main owns every agent list)
 var _hooks: Dictionary = {}
 
 
@@ -236,9 +237,10 @@ func _power_sources() -> Array[Vector2i]:
 ## expanded by `radius` tiles (Chebyshev, so diagonals count)
 ## is removed outright — machines in the blast go whole,
 ## blueprints in the blast are cancelled, and every tile in
-## the blast becomes space. No agent damage: the sheet does
-## not specify any, so none is added (flagged for Matt).
-## Air, rooms and nav follow from the tile changes as usual.
+## the blast becomes space. EXPLOSION_KILLS_AGENTS (Matt,
+## 2026-12-31): any agent standing on a tile the explosion
+## removes dies in the blast. Air, rooms and nav follow from
+## the tile changes as usual.
 func _fire_explosion(machine: int, radius: int, headline: String) -> bool:
 	var anchors := _machine_anchors(machine)
 	if anchors.is_empty():
@@ -251,6 +253,13 @@ func _fire_explosion(machine: int, radius: int, headline: String) -> bool:
 				var c: Vector2i = cell + Vector2i(dx, dy)
 				if _grid.in_bounds(c):
 					blast[c] = true
+	# Agents on removed tiles die first, while the tiles still
+	# exist, so death handling (claims, suits, alerts) runs as
+	# an indoor death, not a vacuum one. Main owns the lists.
+	var killed := 0
+	var kill_hook: Callable = _hooks.get("kill_agents_in_blast", Callable())
+	if kill_hook.is_valid():
+		killed = int(kill_hook.call(blast.keys()))
 	# Machines first, whole, so a multi-tile machine clipped by
 	# the blast does not leave footprint tiles behind; then
 	# blueprints; then the tiles themselves to space.
@@ -267,7 +276,10 @@ func _fire_explosion(machine: int, radius: int, headline: String) -> bool:
 	for c in blast.keys():
 		var cell: Vector2i = c
 		_grid.set_tile(cell, StationGrid.Tile.SPACE)
-	event_happened.emit("%s The blast removed %d machine%s and %d tiles." % [headline, removed_machines, "" if removed_machines == 1 else "s", blast.size()])
+	var message := "%s The blast removed %d machine%s and %d tiles." % [headline, removed_machines, "" if removed_machines == 1 else "s", blast.size()]
+	if killed > 0:
+		message += " %d agent%s died in the blast." % [killed, "" if killed == 1 else "s"]
+	event_happened.emit(message)
 	return true
 
 

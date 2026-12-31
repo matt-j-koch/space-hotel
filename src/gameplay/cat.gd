@@ -173,6 +173,20 @@ func stop_being_pet(petter: Node2D) -> void:
 		_wander_timer = 0.0  # decide at once (hunt or wander)
 
 
+## EXPLOSION_KILLS_AGENTS (Matt, 2026-12-31): cats had no
+## damage entry point (nothing shoots them); the blast needs
+## one, mirroring Rat/Raider.take_hit.
+func take_hit(damage: float) -> bool:
+	if state == State.DEAD:
+		return false
+	health -= damage
+	if health <= 0.0:
+		health = 0.0
+		_die()
+		return true
+	return false
+
+
 func _die() -> void:
 	state = State.DEAD
 	_path.clear()

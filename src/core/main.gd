@@ -701,6 +701,7 @@ func _ready() -> void:
 		"spawn_rats": Callable(self, "_spawn_rats_in_room"),
 		"applicant_arrive": Callable(self, "_applicant_arrive"),
 		"start_flare": Callable(self, "_start_flare"),
+		"kill_agents_in_blast": Callable(self, "_kill_agents_in_blast"),
 	})
 	_events.set_raider_approach_starter(Callable(self, "_begin_raider_approach"))
 	_events.event_happened.connect(_on_event)
@@ -1818,6 +1819,8 @@ func _on_trader_died(trader: Trader) -> void:
 		_log("The trader was killed by a raider!")
 	elif trader.death_reason == "Died in vacuum":
 		_log("The trader died in vacuum!")
+	elif trader.death_reason == "Killed in an explosion":
+		_log("The trader died in an explosion!")
 	else:
 		_log("The trader died!")
 	# Red death alert like staff/guests (Matt, 2026-12-29):
@@ -2236,6 +2239,8 @@ func _on_staff_died(member: Staff) -> void:
 	_ledger_count("staff_killed")
 	if member.thought == "Starved":
 		_log("%s starved to death!" % _staff_label(member))
+	elif member.thought == "Killed in an explosion":
+		_log("%s died in an explosion!" % _staff_label(member))
 	else:
 		_log("%s was killed by a raider!" % _staff_label(member))
 	_push_death_alert("%s died" % _staff_label(member), member.current_cell())
@@ -2413,6 +2418,46 @@ func _update_light_override() -> void:
 		_view.set_light_override(_flare_color, true)
 	else:
 		_view.set_light_override(Color.WHITE, false)
+
+
+## EXPLOSION_KILLS_AGENTS (Matt, 2026-12-31): every agent
+## standing on a tile an explosion removes dies — guests, staff
+## (bots, for-sale stock and the applicant included), trader,
+## cats, rats and raiders alike; Main owns all the lists, so
+## Events calls this hook with the blast cells. Death goes
+## through each kind's own damage path, so alerts, ledger
+## counts, claim release and the raider bounty all run as for
+## any other death. Lists are snapshotted: death handlers erase
+## from them while this iterates.
+func _kill_agents_in_blast(cells: Array) -> int:
+	var blast: Dictionary = {}
+	for c in cells:
+		blast[c] = true
+	var killed := 0
+	for guest in _guests.duplicate():
+		if is_instance_valid(guest) and guest.is_alive() and blast.has(guest.current_cell()):
+			guest.take_damage(10000.0, "Killed in an explosion")
+			killed += 1
+	for member in _staff.duplicate():
+		if is_instance_valid(member) and member.is_alive() and blast.has(member.current_cell()):
+			member.take_damage(10000.0, "Killed in an explosion")
+			killed += 1
+	if _trader != null and is_instance_valid(_trader) and _trader.is_alive() and blast.has(_trader.current_cell()):
+		_trader.take_damage(10000.0, "Killed in an explosion")
+		killed += 1
+	for cat in _cats.duplicate():
+		if is_instance_valid(cat) and cat.is_alive() and blast.has(cat.current_cell()):
+			cat.take_hit(10000.0)
+			killed += 1
+	for rat in _rats.duplicate():
+		if is_instance_valid(rat) and rat.is_alive() and blast.has(rat.current_cell()):
+			rat.take_hit(10000.0)
+			killed += 1
+	for raider in _raiders.duplicate():
+		if is_instance_valid(raider) and raider.is_alive() and blast.has(raider.current_cell()):
+			raider.take_hit(10000.0)
+			killed += 1
+	return killed
 
 
 ## Rat infestation event hook: spawn up to `count` rats on

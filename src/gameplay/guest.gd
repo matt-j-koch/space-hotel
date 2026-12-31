@@ -282,6 +282,8 @@ const GROUP_SCORE_BONUS := 8.0  # facility score for using a facility in the sam
 # immediately sprint for one thing. Decay is per second.
 # Comfort threshold (above this on every demand, the guest wanders
 # instead) is per archetype now, in ARCHETYPE_PARAMS / _comfort.
+const NO_SERVICE_IDLE_MIN := 8.0  # BLOCKED_GUEST_WANDER_IDLE (Matt, 2026-12-31): idle pause between no-service wanders
+const NO_SERVICE_IDLE_MAX := 15.0
 const STRANDED_AFTER := 3.0  # seconds in LEAVING with no shuttle docked at the waiting door before the guest gives up the airlock tile and retries departure: their shuttle left without them, and holding the tile would stop any new shuttle docking there
 
 const VACUUM_DAMAGE := 8.0  # health per second in vacuum
@@ -481,6 +483,9 @@ var _stay_timer := 120.0  # seconds until the guest wants to leave, set on arriv
 var _time_here := 0.0  # seconds since arrival, for the departure log
 var _leave_retry_timer := 0.0  # seconds until a failed departure is retried
 var _departure_tip := 0  # tip worked out when boarding starts, paid when the guest leaves
+var _no_service_idle_timer := 0.0  # remaining idle pause in the no-service wander/idle cycle; re-decides still run every 2s
+var _no_service_wander := false  # this wander ends in the long idle pause, not an immediate re-decide/wander
+var _no_service_thought := ""  # blocked/broke thought kept through the wander and idle pause
 var _decide_on_arrival := false  # set by _step_off_poi(): decide as soon as the step-off walk finishes, instead of pausing like a normal wander
 var _last_penalty_time := -100.0  # _time_here of the last no-facility penalty
 var _staff_presence_timer := 0.0  # seconds until the next check for staff using a POI in this guest's room
@@ -1218,6 +1223,12 @@ func _physics_process(delta: float) -> void:
 		queue_redraw()
 		return
 
+	if state != State.IDLE and state != State.WANDER and state != State.PETTING:
+		# Left the waiting cycle (facility, fleeing, departing,
+		# fighting...): no stale pause on the next blocked decide.
+		_no_service_idle_timer = 0.0
+		_no_service_wander = false
+		_no_service_thought = ""
 	_current_cell = Vector2i((position / TILE_SIZE).floor())
 	_update_doors_for_cell(_current_cell)
 	_tick_air_and_health(delta)
@@ -1325,6 +1336,7 @@ func _physics_process(delta: float) -> void:
 	match state:
 		State.IDLE:
 			_idle_timer -= delta
+			_no_service_idle_timer = maxf(0.0, _no_service_idle_timer - delta)
 			_recheck_timer -= delta
 			if _recheck_timer <= 0.0:
 				_recheck_timer = 2.0
@@ -1339,10 +1351,18 @@ func _physics_process(delta: float) -> void:
 				if _most_urgent_need()[1] >= 100.0 - _comfort or health < HEALTH_SEEK_THRESHOLD:
 					_decide()
 			if _idle_timer <= 0.0 and state == State.IDLE:
+				if _no_service_idle_timer > 0.0:
+					# Still in the no-service pause: the 2s recheck
+					# above is what picks up a freed service.
+					_idle_timer = _no_service_idle_timer
+				elif not _no_service_thought.is_empty():
+					# Pause over: decide again — still no service
+					# means another wander, a freed one is used.
+					_decide()
 				# Idle with nothing urgent: pet a cat in this room
 				# if one is free, else wander. (Chats overlay
 				# activity now; they are not an idle activity.)
-				if not _try_start_petting():
+				elif not _try_start_petting():
 					_start_wander()
 		State.WANDER, State.TO_FACILITY, State.FLEEING, State.DEPARTING:
 			_move_along_path(delta)
@@ -1797,6 +1817,31 @@ func _die(reason: String) -> void:
 
 # --- Decisions -------------------------------------------------------------
 
+## BLOCKED_GUEST_WANDER_IDLE (Matt, 2026-12-31): a guest with no
+## service available (blocked or broke) wanders to a spot, idles
+## there 8-15s, then wanders again — continuous wandering read as
+## bouncing around. The 2s IDLE recheck still re-decides through
+## the pause, so a freed service is picked up promptly; this
+## helper is the still-no-service arm of that re-decide: stay put
+## while the pause runs. Returns false when the pause is over or
+## this tile is no place to wait (airlock rooms, where chats never
+## start, or a tile another agent holds), leaving the caller to
+## wander as before.
+func _wait_no_service_idle() -> bool:
+	if _no_service_idle_timer <= 0.0:
+		return false
+	var room := _rooms.room_at(_current_cell)
+	if room == null or room.is_airlock or room.is_eva_airlock or room.is_cargo_dock:
+		return false
+	if not _claim_current_tile():
+		return false
+	state = State.IDLE
+	_idle_timer = _no_service_idle_timer
+	thought = _no_service_thought
+	status_changed.emit()
+	return true
+
+
 func _decide() -> void:
 	if state == State.DEAD:
 		return
@@ -1841,6 +1886,9 @@ func _decide() -> void:
 			status_changed.emit()
 			return
 		thought = "Content, wandering"
+		_no_service_idle_timer = 0.0
+		_no_service_wander = false
+		_no_service_thought = ""
 		_start_wander()
 		return
 
@@ -1974,10 +2022,17 @@ func _decide() -> void:
 		if _try_start_petting():
 			status_changed.emit()
 			return
+		if not thought.begins_with("Can't afford"):
+			thought = "Can't afford anything else"
+		_no_service_thought = thought
+		# Still in the idle pause of the wander/idle cycle: stay
+		# put (stepping off a POI/seat first) instead of bouncing.
+		if _no_service_idle_timer > 0.0 and not _step_off_poi() and _wait_no_service_idle():
+			return
 		_start_wander()
 		if state == State.WANDER:
-			if not thought.begins_with("Can't afford"):
-				thought = "Can't afford anything else"
+			_no_service_wander = true
+			thought = _no_service_thought
 			status_changed.emit()
 			return
 	_penalize_no_facility(first_need, first_need_closed)
@@ -2000,9 +2055,9 @@ func _decide() -> void:
 		return
 	# BLOCKED_GUEST_WANDERS (Matt, 2026-12-30): a blocked guest
 	# wanders like a broke one instead of idling in place — they
-	# drift through the station, chat-eligible, and decide again
-	# on arrival, so a freed service is picked up at the next
-	# wander's end. The blocked thought ("No food free" etc.) is
+	# drift through the station, chat-eligible, then idle
+	# 8-15s re-deciding every 2s (BLOCKED_GUEST_WANDER_IDLE),
+	# so a freed service is picked up during the pause. The blocked thought ("No food free" etc.) is
 	# preserved over the wander/coffee/hygiene thoughts
 	# _start_wander sets, so the reason for waiting stays legible.
 	# Wander targets already exclude airlocks, so a fresh guest
@@ -2010,11 +2065,16 @@ func _decide() -> void:
 	# BLOCKED_GUEST_LEAVES_AIRLOCK fix); _leave_airlock_to_wait
 	# stays as the fallback when wandering finds no tile.
 	var blocked_thought := thought
+	_no_service_thought = blocked_thought
+	# BLOCKED_GUEST_WANDER_IDLE: still in the idle pause — stay
+	# put through the 2s re-decides instead of wandering again.
+	if _wait_no_service_idle():
+		return
 	_start_wander()
 	if state == State.WANDER or state == State.TO_FACILITY:
 		thought = blocked_thought
 		if state == State.WANDER:
-			_decide_on_arrival = true
+			_no_service_wander = true
 		status_changed.emit()
 		return
 	if _leave_airlock_to_wait():
@@ -3540,8 +3600,17 @@ func _arrive() -> void:
 			# Pause before the next decision; the IDLE timer handles it.
 			# The wander tile stays claimed while the guest stands here.
 			state = State.IDLE
-			_idle_timer = 1.5 + randf() * 1.5
-			thought = "Looking around..."
+			if _no_service_wander:
+				# BLOCKED_GUEST_WANDER_IDLE: the long pause. The
+				# 2s IDLE recheck re-decides through it, so a
+				# freed service is still picked up promptly.
+				_no_service_wander = false
+				_no_service_idle_timer = randf_range(NO_SERVICE_IDLE_MIN, NO_SERVICE_IDLE_MAX)
+				_idle_timer = _no_service_idle_timer
+				thought = _no_service_thought
+			else:
+				_idle_timer = 1.5 + randf() * 1.5
+				thought = "Looking around..."
 			status_changed.emit()
 			# A step-off walk is not a wander: decide right away,
 			# instead of pausing on the tile just stepped onto.
