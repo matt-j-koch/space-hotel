@@ -105,11 +105,14 @@ const CAT_HIRE_COST := 25
 ## Most machines are locked behind licences (see TIER_PRICES):
 ## the starter kit is dining, vending and chair, plus
 ## infrastructure (floor/wall/door, life support, generator,
-## window, vent, crew bunk, rec console, spacesuit rack). The bed (Hotel I) and
+## vent, crew bunk, rec console, wall light, spacesuit rack;
+## the window is Basics II since Matt's 2026-12-31 schedule). The bed (Hotel I) and
 ## holo-chess (Gaming I) leave the kit: the diner start has no
 ## beds until Hotel I is bought. Weapon upgrades are station-wide
 ## (tier 0 is the stock laser: 8 damage every 2.0s).
-## Licences: eight paths, tiers I-III (medical I-II), each tier bought only after
+## Licences: seven paths (Extras merged into Basics, Matt
+## 2026-12-31; Basics I-V, Dining I-IV, medical I-II, the rest
+## I-III), each tier bought only after
 ## the previous tier of its path is owned. A tier unlocks every
 ## machine listed for it; a machine with no tier is never gated.
 ## Prices are the sheet's Tier List (medical path added 2026-12-27).
@@ -120,64 +123,69 @@ const CAT_HIRE_COST := 25
 ## automatically once its first machine is added to
 ## TIER_MACHINES. (Fuel was the last such tier; it landed
 ## 2026-12-15, so every tier now offers.)
-const TIER_PATHS: Array[String] = ["basics", "dining", "hotel", "gaming", "fuel", "liquor", "extras", "medical"]  # medical path added Matt 2026-12-27: Medical I bed/supplies, Medical II cryopod
+const TIER_PATHS: Array[String] = ["basics", "dining", "hotel", "gaming", "fuel", "liquor", "medical"]  # TIER_SCHEDULE_2026_12_31 (Matt): Extras merged into Basics I-V, Dining extended to IV
+# Licence prices for the new Basics/Dining tiers are Skipper
+# proposals (Matt to ratify), set so each path's total is
+# unchanged: Basics II-V sum to the old Basics II+III+Extras
+# (340cr), Dining II-IV to the old Dining II+III (230cr).
 const TIER_PRICES := {
-	"basics_1": 0, "basics_2": 30, "basics_3": 250,
-	"dining_1": 0, "dining_2": 80, "dining_3": 150,
+	"basics_1": 0, "basics_2": 30, "basics_3": 60, "basics_4": 100, "basics_5": 150,
+	"dining_1": 0, "dining_2": 60, "dining_3": 70, "dining_4": 100,
 	"hotel_1": 60, "hotel_2": 80, "hotel_3": 150,
 	"gaming_1": 40, "gaming_2": 80, "gaming_3": 100,
 	"fuel_1": 60, "fuel_2": 80, "fuel_3": 120,
 	"liquor_1": 80, "liquor_2": 100, "liquor_3": 120,
-	"extras_1": 60,
 	"medical_1": 100, "medical_2": 150,  # Skipper picks 2026-12-27 (Matt to ratify): Medical I/II licence prices
 }
 const TIER_LABELS := {
-	"basics_1": "Basics I", "basics_2": "Basics II", "basics_3": "Basics III",
-	"dining_1": "Dining I", "dining_2": "Dining II", "dining_3": "Dining III",
+	"basics_1": "Basics I", "basics_2": "Basics II", "basics_3": "Basics III", "basics_4": "Basics IV", "basics_5": "Basics V",
+	"dining_1": "Dining I", "dining_2": "Dining II", "dining_3": "Dining III", "dining_4": "Dining IV",
 	"hotel_1": "Hotel I", "hotel_2": "Hotel II", "hotel_3": "Hotel III",
 	"gaming_1": "Gaming I", "gaming_2": "Gaming II", "gaming_3": "Gaming III",
 	"fuel_1": "Fuel I", "fuel_2": "Fuel II", "fuel_3": "Fuel III",
 	"liquor_1": "Liquor I", "liquor_2": "Liquor II", "liquor_3": "Liquor III",
-	"extras_1": "Extras I",
 	"medical_1": "Medical I", "medical_2": "Medical II",
 }
 ## Machines each tier unlocks (built machines only). A tier's
 ## unbuilt items live in the sheet, not here, so a tier with no
 ## built machines yet has an empty list and is not offered.
-## Sheet contents per tier, for reference:
+## Sheet contents per tier, for reference (Matt's schedule,
+## 2026-12-31; tile/decor tools gate through _tool_tier below):
 ##   Basics I: floor/wall/door/staff door/life support/generator/
-##     vent/crew bunk/rec console/spacesuit rack (floor etc. are
-##     tile tools, never gated; the rack joined Basics I in EVA
-##     step 1, Matt 2026-12-15 — free and owned from the start,
-##     like the crew bunk and rec console)
-##   Basics II: toilet, plant, window, trashcan (Matt moved the
-##     trashcan here from Basics I, 2026-12-16)
-##   Basics III: reactor, life support Mk II
-##   Medical I: medical bed, medical vending (moved from Basics III, Matt 2026-12-27)
-##   Medical II: cryopod
+##     vent/crew bunk/rec console/wall light/spacesuit rack
+##   Basics II: toilet, trashcan, plant, window
+##   Basics III: coffee machine, poster, cat bed, cat toy
+##   Basics IV: fern, fountain, clock, mousetrap
+##   Basics V: reactor, life support Mk II, reinforced window,
+##     polished wall
 ##   Dining I: basic table, vending, chair
-##   Dining II: kitchen, large table, booth, refrigerator
-##   Dining III: gourmet kitchen, elegant chair, elegant table, checkered floor
+##   Dining II: kitchen, large table, booth
+##   Dining III: elegant chair, elegant table, candle
+##   Dining IV: gourmet kitchen, refrigerator, checkered floor
 ##   Hotel I: bed
 ##   Hotel II: shower, nightstand, lamp
-##   Hotel III: carpeted floor, room phone, dresser, double bed
+##   Hotel III: room phone, dresser, double bed, carpeted floor
 ##   Gaming I: holo-chess, telescope
 ##   Gaming II: holovision, sofa
 ##   Gaming III: sabacc, casino floor
 ##   Fuel I: pump, fuel tank
 ##   Fuel II: large fuel tank
 ##   Fuel III: very large fuel tank, reinforced floor
-##   Liquor I: bar, beer fridge
-##   Liquor II: barstool, wine rack
+##   Liquor I: bar, beer fridge, barstool, nut bowl
+##   Liquor II: wine rack, bar sign
 ##   Liquor III: liquor shelf, jukebox, laminated floor
-##   Extras I: fern, fountain, polished wall
+##   Medical I: medical bed, medical vending
+##   Medical II: cryopod
 const TIER_MACHINES := {
-	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.SUIT_RACK],
-	"basics_2": [StationGrid.Machine.PLANT, StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.COFFEE, StationGrid.Machine.CAT_BED, StationGrid.Machine.MOUSETRAP, StationGrid.Machine.CAT_TOY, StationGrid.Machine.CANDLE, StationGrid.Machine.NUTS],  # candle/nuts Basics II (Matt, 2026-12-30); cat bed/mousetrap/cat toy Basics II (Matt, 2026-12-27; mousetrap his pick, bed/toy Skipper)
-	"basics_3": [StationGrid.Machine.REACTOR, StationGrid.Machine.LIFE_SUPPORT_MK_II],
+	"basics_1": [StationGrid.Machine.LIFE_SUPPORT, StationGrid.Machine.GENERATOR, StationGrid.Machine.CREW_BUNK, StationGrid.Machine.REC_CONSOLE, StationGrid.Machine.WALL_LIGHT, StationGrid.Machine.SUIT_RACK],
+	"basics_2": [StationGrid.Machine.TOILET, StationGrid.Machine.TRASHCAN, StationGrid.Machine.PLANT],
+	"basics_3": [StationGrid.Machine.COFFEE, StationGrid.Machine.CAT_BED, StationGrid.Machine.CAT_TOY],
+	"basics_4": [StationGrid.Machine.FERN, StationGrid.Machine.FOUNTAIN, StationGrid.Machine.MOUSETRAP],
+	"basics_5": [StationGrid.Machine.REACTOR, StationGrid.Machine.LIFE_SUPPORT_MK_II],
 	"dining_1": [StationGrid.Machine.BASIC_TABLE, StationGrid.Machine.VENDING, StationGrid.Machine.CHAIR],
-	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH, StationGrid.Machine.REFRIGERATOR],
-	"dining_3": [StationGrid.Machine.GOURMET_KITCHEN, StationGrid.Machine.ELEGANT_TABLE, StationGrid.Machine.ELEGANT_CHAIR],
+	"dining_2": [StationGrid.Machine.KITCHEN, StationGrid.Machine.LARGE_TABLE, StationGrid.Machine.BOOTH],
+	"dining_3": [StationGrid.Machine.ELEGANT_CHAIR, StationGrid.Machine.ELEGANT_TABLE, StationGrid.Machine.CANDLE],
+	"dining_4": [StationGrid.Machine.GOURMET_KITCHEN, StationGrid.Machine.REFRIGERATOR],
 	"hotel_1": [StationGrid.Machine.BED],
 	"hotel_2": [StationGrid.Machine.SHOWER, StationGrid.Machine.NIGHTSTAND, StationGrid.Machine.LAMP],
 	"hotel_3": [StationGrid.Machine.DOUBLE_BED, StationGrid.Machine.DRESSER, StationGrid.Machine.ROOM_PHONE],
@@ -187,10 +195,9 @@ const TIER_MACHINES := {
 	"fuel_1": [StationGrid.Machine.FUEL_PUMP, StationGrid.Machine.FUEL_TANK],
 	"fuel_2": [StationGrid.Machine.LARGE_FUEL_TANK],
 	"fuel_3": [StationGrid.Machine.VERY_LARGE_FUEL_TANK],
-	"liquor_1": [StationGrid.Machine.BAR, StationGrid.Machine.BEER_FRIDGE],
-	"liquor_2": [StationGrid.Machine.BARSTOOL, StationGrid.Machine.WINE_RACK],
+	"liquor_1": [StationGrid.Machine.BAR, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.BARSTOOL, StationGrid.Machine.NUTS],
+	"liquor_2": [StationGrid.Machine.WINE_RACK],
 	"liquor_3": [StationGrid.Machine.LIQUOR_SHELF, StationGrid.Machine.JUKEBOX],
-	"extras_1": [StationGrid.Machine.FERN, StationGrid.Machine.FOUNTAIN],
 	"medical_1": [StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING],
 	"medical_2": [StationGrid.Machine.CRYOPOD],  # CRYOPOD Medical II (Matt, 2026-12-27)
 }
@@ -740,13 +747,17 @@ func _ready() -> void:
 	# no entry in _machine_tier; they are gated by tier the same
 	# way, through this map. The Tool values live in
 	# station_view.gd's Tool enum.
-	_tool_tier[StationView.Tool.CHECKERED_FLOOR] = "dining_3"
+	_tool_tier[StationView.Tool.CHECKERED_FLOOR] = "dining_4"
 	_tool_tier[StationView.Tool.CARPETED_FLOOR] = "hotel_3"
 	_tool_tier[StationView.Tool.CASINO_FLOOR] = "gaming_3"
 	_tool_tier[StationView.Tool.LAMINATED_FLOOR] = "liquor_3"
 	_tool_tier[StationView.Tool.REINFORCED_FLOOR] = "fuel_3"
-	_tool_tier[StationView.Tool.POLISHED_WALL] = "extras_1"
-	_tool_tier[StationView.Tool.CLOCK] = "basics_2"  # wall clock decor, Basics II (Skipper pick, Matt 2026-12-27)
+	_tool_tier[StationView.Tool.POLISHED_WALL] = "basics_5"
+	_tool_tier[StationView.Tool.WINDOW] = "basics_2"
+	_tool_tier[StationView.Tool.POSTER] = "basics_3"
+	_tool_tier[StationView.Tool.CLOCK] = "basics_4"
+	_tool_tier[StationView.Tool.BARSIGN] = "liquor_2"
+	_tool_tier[StationView.Tool.REINFORCED_WINDOW] = "basics_5"
 	_push_machine_locks()
 	# The view draws approaching raider ships from this list (same
 	# Array object, so it sees Main advance them every frame).
@@ -1619,10 +1630,10 @@ func _roll_trader_stock() -> void:
 ## built machine — a tier with no built machines yet waits for
 ## the items step, and the tier after it waits for this one.
 func _next_tier_for_path(path: String) -> String:
-	for n in [1, 2, 3]:
+	var n := 1
+	while TIER_PRICES.has("%s_%d" % [path, n]):
 		var tier_id: String = "%s_%d" % [path, n]
-		if not TIER_PRICES.has(tier_id):
-			continue
+		n += 1
 		if _licences_owned.has(tier_id):
 			continue
 		var machines: Array = TIER_MACHINES.get(tier_id, [])
@@ -1633,7 +1644,7 @@ func _next_tier_for_path(path: String) -> String:
 
 
 ## True when a tier's prerequisite is owned: tier I has none,
-## tier II needs tier I of its path, tier III needs tier II.
+## each later tier needs the previous tier of its path.
 func _tier_prerequisite_owned(tier_id: String) -> bool:
 	var parts: PackedStringArray = tier_id.split("_")
 	if parts.size() != 2:

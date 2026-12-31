@@ -90,7 +90,8 @@ func _step(dt: float) -> bool:
 	# is switched on AND receiving power. An unpowered life support
 	# adds no air, exactly as if it were switched off. A broken
 	# (worn) life support adds no air either, until repaired. A
-	# life support Mk II pressurizes at twice the rate (2x
+	# life support Mk II pressurizes at triple the rate (3x,
+	# Matt 2026-12-31, on 4 power — see station_grid POWER_USE)
 	# SUPPORT_OUTPUT). A multi-tile unit is one machine: it is
 	# counted once, on its anchor cell, or a 2x2 Mk II would
 	# pressurize once per footprint tile.
@@ -102,7 +103,7 @@ func _step(dt: float) -> bool:
 		if m == StationGrid.Machine.LIFE_SUPPORT:
 			output = SUPPORT_OUTPUT
 		elif m == StationGrid.Machine.LIFE_SUPPORT_MK_II:
-			output = SUPPORT_OUTPUT * 2.0
+			output = SUPPORT_OUTPUT * 3.0  # LIFE_SUPPORT_MK_II_TRIPLE
 		else:
 			continue
 		if not _grid.is_machine_on(c):

@@ -20,7 +20,7 @@ signal overlay_changed(mode: int)
 
 const TILE_SIZE := 32
 
-enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD, CANDLE, NUTS }  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
+enum Tool { FLOOR, WALL, DOOR, LIFE_SUPPORT, BED, BASIC_TABLE, STAFF_DOOR, GENERATOR, KITCHEN, VENDING, WINDOW, MEDICAL_BED, MEDICAL_VENDING, VENT, HOLOVISION, SABACC, HOLO_CHESS, TELESCOPE, CHAIR, REACTOR, PLANT, CREW_BUNK, REC_CONSOLE, TOILET, SHOWER, NIGHTSTAND, LAMP, ROOM_PHONE, DRESSER, DOUBLE_BED, GOURMET_KITCHEN, ELEGANT_CHAIR, ELEGANT_TABLE, SOFA, FERN, FOUNTAIN, BAR, BEER_FRIDGE, BARSTOOL, WINE_RACK, LIQUOR_SHELF, JUKEBOX, CHECKERED_FLOOR, CARPETED_FLOOR, CASINO_FLOOR, LAMINATED_FLOOR, REINFORCED_FLOOR, POLISHED_WALL, LARGE_TABLE, BOOTH, REFRIGERATOR, LIFE_SUPPORT_MK_II, WALL_LIGHT, NONE, SUIT_RACK, FUEL_PUMP, FUEL_TANK, LARGE_FUEL_TANK, VERY_LARGE_FUEL_TANK, TRASHCAN, COFFEE, POSTER, BARSIGN, CLOCK, CAT_BED, MOUSETRAP, CAT_TOY, CRYOPOD, CANDLE, NUTS, REINFORCED_WINDOW }  # REINFORCED_WINDOW appended last (Matt, 2026-12-31)  # The generic ENTERTAINMENT tool was retired by the entertainment rework (2026-11-22) and its enum slot removed, so the tools after it shifted down by one; the four new entertainment tools are appended last, then chair, reactor, plant, crew bunk, rec console, the 2026-12-03 items batch (toilet, shower, nightstand, lamp, room phone, dresser, double bed, gourmet kitchen, elegant chair, elegant table, sofa, fern, fountain, bar, beer fridge, barstool, wine rack, liquor shelf, jukebox, then the five floor-variant paints and the polished-wall finish), then the 2026-12-04 Dining II / Basics III batch (large table, booth, refrigerator, life support Mk II). Only the four basic tools have hotkeys (Matt, 2026-12-09): 1 floor, 2 wall, 3 door, 4 staff door; every other machine is a menu button only. The spacesuit rack tool (EVA step 1, Matt 2026-12-15) is appended after NONE so no existing tool value shifts. NONE was appended last at its introduction: no tool selected — the neutral state the game starts in and the one right-click drops back to. It has no fixture, no cost and no footprint. The old Erase and Select tools are gone (erasing is a right-click gesture, inspecting is a left click with no tool).
 
 ## Build prices, in credits. Starting credits (150, see main.gd) are
 ## set so the first fixtures fit: the starter station already has
@@ -86,15 +86,18 @@ const MACHINE_COST := {
 	StationGrid.Machine.VERY_LARGE_FUEL_TANK: 120,
 	StationGrid.Machine.TRASHCAN: 10,  # Matt, 2026-12-16
 	StationGrid.Machine.COFFEE: 15,  # Skipper pick 2026-12-26: like vending/holo-chess/rec console; free to use and refill
-	StationGrid.Machine.CAT_BED: 10,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
-	StationGrid.Machine.MOUSETRAP: 5,  # Skipper pick 2026-12-27, Basics II (Matt's licence pick)
-	StationGrid.Machine.CAT_TOY: 5,  # Skipper pick 2026-12-27, Basics II (Matt to ratify)
+	StationGrid.Machine.CAT_BED: 10,  # Basics III (Matt schedule, 2026-12-31)
+	StationGrid.Machine.MOUSETRAP: 5,  # Basics IV (Matt schedule, 2026-12-31)
+	StationGrid.Machine.CAT_TOY: 5,  # Basics III (Matt schedule, 2026-12-31)
 	StationGrid.Machine.CRYOPOD: 150,  # CRYOPOD build cost (Matt ratified proposal, 2026-12-27), Medical II
-	StationGrid.Machine.CANDLE: 5,  # tabletop candle (Matt, 2026-12-30), Basics II
-	StationGrid.Machine.NUTS: 5,  # bar-top nut bowl (Matt, 2026-12-30), Basics II
+	StationGrid.Machine.CANDLE: 5,  # tabletop candle, Dining III (Matt, 2026-12-31)
+	StationGrid.Machine.NUTS: 5,  # bar-top nut bowl, Liquor I (Matt, 2026-12-31)
 }
-const CLOCK_COST := 15  # Skipper pick 2026-12-27, Basics II wall decor (Matt to ratify); posters/bar signs stay free test decor
-const WINDOW_COST := 2  # converting an existing external wall into a window (the wall itself cost 2cr to build)
+const POSTER_COST := 5  # DECOR_PRICED (Matt, 2026-12-31): poster Basics III
+const BARSIGN_COST := 15  # bar sign Liquor II (Matt, 2026-12-31)
+const CLOCK_COST := 15  # wall clock Basics IV (Matt, 2026-12-31)
+const WINDOW_COST := 2  # Basics II (Matt, 2026-12-31)
+const REINFORCED_WINDOW_COST := 5  # Skipper pick (Matt to ratify): converting a wall/plain window, Basics V  # converting an existing external wall into a window (the wall itself cost 2cr to build)
 const VENT_COST := 2  # converting an existing wall into a vent (the wall itself cost 2cr to build)
 ## A floor variant is a finish on a floor tile that is already
 ## there: the floor itself cost 1cr to build, and the finish costs
@@ -497,13 +500,14 @@ const PLATED_WALL_TEXTURE: Texture2D = preload("res://assets/structures/plated_w
 ## window.png is now the 256x192 47-state sheet in WALL47_MASKS
 ## order (Matt, 2026-12-27), drawn full-tile like a wall so
 ## windows connect texture-wise to walls and doors.
-## reinforced_window.png sits beside it, unused for now.
 const WINDOW_TEXTURE: Texture2D = preload("res://assets/structures/window.png")
+const REINFORCED_WINDOW_TEXTURE: Texture2D = preload("res://assets/structures/reinforced_window.png")  # Basics V (Matt, 2026-12-31), same 47-state sheet shape
 ## Wall decor (Matt, 2026-12-27): 23 posters (32x32) and 4 bar
 ## signs (64x32, animated strips when wider than 64px — frame
 ## count derived from width, like the vent) in assets/decor/.
-## South face of a wall only. Free and unlocked from the start
-## for placement testing; selecting the tool picks a random
+## South face of a wall only. Priced and licence-gated since
+## 2026-12-31 (poster 5cr Basics III, bar sign 15cr Liquor II);
+## selecting the tool picks a random
 ## variant, rotate walks them in order.
 const POSTER_TEXTURES: Array = [preload("res://assets/decor/poster1.png"), preload("res://assets/decor/poster2.png"), preload("res://assets/decor/poster3.png"), preload("res://assets/decor/poster4.png"), preload("res://assets/decor/poster5.png"), preload("res://assets/decor/poster6.png"), preload("res://assets/decor/poster7.png"), preload("res://assets/decor/poster8.png"), preload("res://assets/decor/poster9.png"), preload("res://assets/decor/poster10.png"), preload("res://assets/decor/poster11.png"), preload("res://assets/decor/poster12.png"), preload("res://assets/decor/poster13.png"), preload("res://assets/decor/poster14.png"), preload("res://assets/decor/poster15.png"), preload("res://assets/decor/poster16.png"), preload("res://assets/decor/poster17.png"), preload("res://assets/decor/poster18.png"), preload("res://assets/decor/poster19.png"), preload("res://assets/decor/poster20.png"), preload("res://assets/decor/poster21.png"), preload("res://assets/decor/poster22.png"), preload("res://assets/decor/poster23.png")]
 const BARSIGN_TEXTURES: Array = [preload("res://assets/decor/barsign1.png"), preload("res://assets/decor/barsign2.png"), preload("res://assets/decor/barsign3.png"), preload("res://assets/decor/barsign4.png")]
@@ -569,6 +573,8 @@ static func tool_menu_icon(tool: int) -> Texture2D:
 			return STAFF_DOOR_CLOSED_TEXTURE
 		Tool.WINDOW:
 			return _atlas_cell(WINDOW_TEXTURE, WALL47_MASKS.find(12))
+		Tool.REINFORCED_WINDOW:
+			return _atlas_cell(REINFORCED_WINDOW_TEXTURE, WALL47_MASKS.find(12))
 		Tool.POSTER:
 			return POSTER_TEXTURES[0]
 		Tool.BARSIGN:
@@ -1269,6 +1275,12 @@ func tool_cost(tool_id: int = -1) -> int:
 			return TILE_COST[tool_tile(t)]
 		Tool.WINDOW:
 			return WINDOW_COST
+		Tool.REINFORCED_WINDOW:
+			return REINFORCED_WINDOW_COST
+		Tool.POSTER:
+			return POSTER_COST
+		Tool.BARSIGN:
+			return BARSIGN_COST
 		Tool.VENT:
 			return VENT_COST
 		Tool.CHECKERED_FLOOR, Tool.CARPETED_FLOOR, Tool.CASINO_FLOOR, Tool.LAMINATED_FLOOR, Tool.REINFORCED_FLOOR:
@@ -1292,7 +1304,7 @@ func tool_tile(tool_id: int) -> int:
 			return StationGrid.Tile.DOOR
 		Tool.STAFF_DOOR:
 			return StationGrid.Tile.STAFF_DOOR
-		Tool.WINDOW:
+		Tool.WINDOW, Tool.REINFORCED_WINDOW:
 			return StationGrid.Tile.WINDOW
 		Tool.VENT:
 			return StationGrid.Tile.VENT
@@ -1595,6 +1607,8 @@ func _apply(cell: Vector2i, is_press: bool) -> void:
 				_paint_tile(cell, tool_tile(tool))
 		Tool.WINDOW:
 			_place_window(cell)
+		Tool.REINFORCED_WINDOW:
+			_place_reinforced_window(cell)
 		Tool.VENT:
 			_place_vent(cell)
 		Tool.CHECKERED_FLOOR, Tool.CARPETED_FLOOR, Tool.CASINO_FLOOR, Tool.LAMINATED_FLOOR, Tool.REINFORCED_FLOOR:
@@ -1606,12 +1620,13 @@ func _apply(cell: Vector2i, is_press: bool) -> void:
 		Tool.POLISHED_WALL:
 			_paint_polished_wall(cell)
 		Tool.POSTER:
-			grid.place_decor(cell, StationGrid.Decor.POSTER, _poster_variant, 1)
+			# Paid decor: charge only when the placement will land.
+			if grid.can_place_decor(cell, 1) and _try_spend(POSTER_COST, "Poster"):
+				grid.place_decor(cell, StationGrid.Decor.POSTER, _poster_variant, 1)
 		Tool.BARSIGN:
-			grid.place_decor(cell, StationGrid.Decor.BARSIGN, _barsign_variant, 2)
+			if grid.can_place_decor(cell, 2) and _try_spend(BARSIGN_COST, "Bar sign"):
+				grid.place_decor(cell, StationGrid.Decor.BARSIGN, _barsign_variant, 2)
 		Tool.CLOCK:
-			# Paid decor (unlike free poster/bar-sign test decor):
-			# charge only when the placement will land.
 			if grid.can_place_decor(cell, 1) and _try_spend(CLOCK_COST, "Wall clock"):
 				grid.place_decor(cell, StationGrid.Decor.CLOCK, 0, 1)
 		Tool.LIFE_SUPPORT, Tool.BED, Tool.BASIC_TABLE, Tool.GENERATOR, Tool.KITCHEN, Tool.VENDING, Tool.MEDICAL_BED, Tool.MEDICAL_VENDING, Tool.HOLOVISION, Tool.SABACC, Tool.HOLO_CHESS, Tool.TELESCOPE, Tool.CHAIR, Tool.REACTOR, Tool.PLANT, Tool.CREW_BUNK, Tool.REC_CONSOLE, Tool.TOILET, Tool.SHOWER, Tool.NIGHTSTAND, Tool.LAMP, Tool.ROOM_PHONE, Tool.DRESSER, Tool.DOUBLE_BED, Tool.GOURMET_KITCHEN, Tool.ELEGANT_CHAIR, Tool.ELEGANT_TABLE, Tool.SOFA, Tool.FERN, Tool.FOUNTAIN, Tool.BAR, Tool.BEER_FRIDGE, Tool.BARSTOOL, Tool.WINE_RACK, Tool.LIQUOR_SHELF, Tool.JUKEBOX, Tool.LARGE_TABLE, Tool.BOOTH, Tool.REFRIGERATOR, Tool.LIFE_SUPPORT_MK_II, Tool.WALL_LIGHT, Tool.SUIT_RACK, Tool.FUEL_PUMP, Tool.FUEL_TANK, Tool.LARGE_FUEL_TANK, Tool.VERY_LARGE_FUEL_TANK, Tool.TRASHCAN, Tool.COFFEE, Tool.CAT_BED, Tool.MOUSETRAP, Tool.CAT_TOY, Tool.CRYOPOD, Tool.CANDLE, Tool.NUTS:
@@ -1912,6 +1927,41 @@ func _place_window(cell: Vector2i) -> void:
 		build_note.emit("Window ordered — a staff member will build it")
 
 
+## Convert an external wall or a plain window into a reinforced
+## window (Basics V, Matt 2026-12-31): same external-wall rule
+## as a plain window, blueprint-built, drawn from the reinforced
+## 47-state sheet via the wall variant. Erasing peels it back
+## to a plain window first.
+func _place_reinforced_window(cell: Vector2i) -> void:
+	if not grid.in_bounds(cell):
+		return
+	var t := grid.get_tile(cell)
+	if t != StationGrid.Tile.WALL and t != StationGrid.Tile.WINDOW:
+		return
+	if grid.get_wall_variant(cell) == StationGrid.WallVariant.REINFORCED_WINDOW:
+		return
+	var has_space := false
+	var has_floor := false
+	for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var n: Vector2i = cell + d
+		if not grid.in_bounds(n):
+			continue
+		var nt := grid.get_tile(n)
+		if nt == StationGrid.Tile.SPACE:
+			has_space = true
+		elif nt == StationGrid.Tile.FLOOR:
+			has_floor = true
+	if not has_space or not has_floor:
+		build_note.emit("Reinforced windows go in external walls (space on one side, a room on the other)")
+		return
+	if grid.has_blueprint(cell):
+		return
+	if not _try_spend(REINFORCED_WINDOW_COST, "Reinforced window"):
+		return
+	if grid.place_blueprint(cell, StationGrid.Tile.WINDOW, StationGrid.Machine.NONE, REINFORCED_WINDOW_COST, StationGrid.Facing.EAST, StationGrid.FloorVariant.NONE, StationGrid.WallVariant.REINFORCED_WINDOW):
+		build_note.emit("Reinforced window ordered — a staff member will build it")
+
+
 ## Convert an existing wall into a vent, charging the grille
 ## (VENT_COST) on top of the wall that is already there. Unlike a
 ## window, a vent goes in any wall: its point is to let air flow
@@ -2013,8 +2063,13 @@ func _erase(cell: Vector2i) -> void:
 		return
 	if grid.has_decor(cell):
 		var decor_anchor := grid.decor_anchor_for(cell)
-		if int(grid.decor_at(decor_anchor).get("kind", StationGrid.Decor.NONE)) == StationGrid.Decor.CLOCK:
+		var decor_kind := int(grid.decor_at(decor_anchor).get("kind", StationGrid.Decor.NONE))
+		if decor_kind == StationGrid.Decor.CLOCK:
 			_refund_amount(CLOCK_COST)
+		elif decor_kind == StationGrid.Decor.POSTER:
+			_refund_amount(POSTER_COST)
+		elif decor_kind == StationGrid.Decor.BARSIGN:
+			_refund_amount(BARSIGN_COST)
 		grid.remove_decor(cell)  # decor peels before the wall under it
 	elif grid.has_lamp(cell):
 		_refund_amount(MACHINE_COST[StationGrid.Machine.LAMP])
@@ -2035,7 +2090,10 @@ func _erase(cell: Vector2i) -> void:
 		return  # bare light: sprite-erase it first, floor stays
 	else:
 		var tile := grid.get_tile(cell)
-		if tile == StationGrid.Tile.VENT:
+		if tile == StationGrid.Tile.WINDOW and grid.get_wall_variant(cell) == StationGrid.WallVariant.REINFORCED_WINDOW:
+			_refund_amount(REINFORCED_WINDOW_COST)  # peel to a plain window
+			grid.set_wall_variant(cell, StationGrid.WallVariant.NONE)
+		elif tile == StationGrid.Tile.VENT:
 			_refund_amount(VENT_COST)
 			grid.set_tile(cell, StationGrid.Tile.WALL)
 		elif tile == StationGrid.Tile.DOOR or tile == StationGrid.Tile.STAFF_DOOR:
@@ -2369,7 +2427,8 @@ func _draw() -> void:
 		elif t == StationGrid.Tile.WALL and grid.is_wall_broken(c):
 			_draw_broken_wall(c, r)
 		elif t == StationGrid.Tile.WINDOW:
-			_draw_wall_texture(WINDOW_TEXTURE, c, r)
+			var win_sheet: Texture2D = REINFORCED_WINDOW_TEXTURE if grid.get_wall_variant(c) == StationGrid.WallVariant.REINFORCED_WINDOW else WINDOW_TEXTURE
+			_draw_wall_texture(win_sheet, c, r)
 		elif t == StationGrid.Tile.VENT:
 			_draw_vent_marker(r, grid.is_door_open(c), c)
 
@@ -2488,6 +2547,28 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 				elif t == StationGrid.Tile.FLOOR:
 					has_floor = true
 			return has_space and has_floor
+		Tool.REINFORCED_WINDOW:
+			if not grid.in_bounds(anchor):
+				return false
+			var rt := grid.get_tile(anchor)
+			if rt != StationGrid.Tile.WALL and rt != StationGrid.Tile.WINDOW:
+				return false
+			if grid.get_wall_variant(anchor) == StationGrid.WallVariant.REINFORCED_WINDOW:
+				return false
+			if grid.has_blueprint(anchor):
+				return false
+			var r_space := false
+			var r_floor := false
+			for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var n: Vector2i = anchor + d
+				if not grid.in_bounds(n):
+					continue
+				var nt := grid.get_tile(n)
+				if nt == StationGrid.Tile.SPACE:
+					r_space = true
+				elif nt == StationGrid.Tile.FLOOR:
+					r_floor = true
+			return r_space and r_floor
 		Tool.VENT:
 			if not grid.in_bounds(anchor):
 				return false
@@ -2595,10 +2676,11 @@ func _draw_placement_preview(canvas: CanvasItem) -> void:
 		var decor_kind := StationGrid.Decor.CLOCK if tool == Tool.CLOCK else (StationGrid.Decor.POSTER if tool == Tool.POSTER else StationGrid.Decor.BARSIGN)
 		var decor_variant := 0 if tool == Tool.CLOCK else (_poster_variant if tool == Tool.POSTER else _barsign_variant)
 		_draw_decor_sprite(canvas, _hover, decor_kind, decor_variant, Color(1, 1, 1, 0.35))
-	elif tool == Tool.WINDOW:
+	elif tool == Tool.WINDOW or tool == Tool.REINFORCED_WINDOW:
 		var wr2 := Rect2(Vector2(_hover) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
 		var extra2: Array[Vector2i] = [_hover]
-		_draw_wall_texture(WINDOW_TEXTURE, _hover, wr2, Color(1, 1, 1, 0.35), extra2, canvas)
+		var preview_sheet: Texture2D = REINFORCED_WINDOW_TEXTURE if tool == Tool.REINFORCED_WINDOW else WINDOW_TEXTURE
+		_draw_wall_texture(preview_sheet, _hover, wr2, Color(1, 1, 1, 0.35), extra2, canvas)
 	elif tool == Tool.WALL or tool == Tool.POLISHED_WALL:
 		# A wall preview: the sheet state this cell will take,
 		# faded under the validity tint, connecting to the placed
@@ -4022,10 +4104,12 @@ func _draw_blueprints(canvas: CanvasItem) -> void:
 					canvas.draw_rect(r, vc)
 				canvas.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
 			elif wall_variant != StationGrid.WallVariant.NONE:
-				# A polished-wall ghost: the plated sheet's state for
-				# this cell, faded over the wall already there.
+				# A finish ghost: the plated sheet for a polished
+				# wall, the reinforced sheet for a reinforced
+				# window, faded over the tile already there.
 				var wr := Rect2(Vector2(c) * TILE_SIZE, Vector2(TILE_SIZE, TILE_SIZE))
-				_draw_wall_texture(PLATED_WALL_TEXTURE, c, wr, Color(1, 1, 1, 0.35), wall_bp_cells, canvas)
+				var ghost_sheet: Texture2D = REINFORCED_WINDOW_TEXTURE if wall_variant == StationGrid.WallVariant.REINFORCED_WINDOW else PLATED_WALL_TEXTURE
+				_draw_wall_texture(ghost_sheet, c, wr, Color(1, 1, 1, 0.35), wall_bp_cells, canvas)
 				canvas.draw_rect(r, Color(1, 1, 1, 0.7), false, 1.0)
 			elif int(bp["tile"]) == StationGrid.Tile.WALL:
 				# A wall ghost: the plain sheet's state for this

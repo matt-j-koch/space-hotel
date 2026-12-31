@@ -186,6 +186,7 @@ const MENU_TOOLS: Array = [
 	[StationView.Tool.REFRIGERATOR, "Refrigerator", "-"],
 	[StationView.Tool.VENDING, "Vending", "-"],
 	[StationView.Tool.WINDOW, "Window", "-"],
+	[StationView.Tool.REINFORCED_WINDOW, "Reinforced window", "-"],
 	[StationView.Tool.VENT, "Vent", "-"],
 	[StationView.Tool.MEDICAL_BED, "Medical bed", "-"],
 	[StationView.Tool.MEDICAL_VENDING, "Med. supplies", "-"],
@@ -231,7 +232,8 @@ const MENU_CATEGORIES: Array = [
 	["Structure", [
 		StationView.Tool.FLOOR, StationView.Tool.WALL,
 		StationView.Tool.DOOR, StationView.Tool.STAFF_DOOR,
-		StationView.Tool.WINDOW, StationView.Tool.POLISHED_WALL,
+		StationView.Tool.WINDOW, StationView.Tool.REINFORCED_WINDOW,
+		StationView.Tool.POLISHED_WALL,
 		StationView.Tool.CHECKERED_FLOOR, StationView.Tool.CARPETED_FLOOR,
 		StationView.Tool.CASINO_FLOOR, StationView.Tool.LAMINATED_FLOOR,
 		StationView.Tool.REINFORCED_FLOOR,
@@ -264,7 +266,7 @@ const MENU_CATEGORIES: Array = [
 	["Medical", [
 		StationView.Tool.MEDICAL_BED, StationView.Tool.MEDICAL_VENDING, StationView.Tool.CRYOPOD,
 	]],
-	["Extras", [
+	["Furnishings", [  # was "Extras" — renamed with the licence merge (Matt, 2026-12-31) so the word means one thing
 		StationView.Tool.CHAIR, StationView.Tool.ELEGANT_CHAIR,
 		StationView.Tool.SOFA, StationView.Tool.BARSTOOL,
 		StationView.Tool.LAMP, StationView.Tool.WALL_LIGHT,

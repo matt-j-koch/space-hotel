@@ -89,7 +89,7 @@ const POWER_USE := {
 	Machine.JUKEBOX: 1,  # a table draws no power (Matt, 2026-12-08)
 	Machine.BOOTH: 0,
 	Machine.REFRIGERATOR: 1,
-	Machine.LIFE_SUPPORT_MK_II: 6,  # twice life support's 3, matching twice the pressurize rate (Skipper's pick)
+	Machine.LIFE_SUPPORT_MK_II: 4,  # LIFE_SUPPORT_MK_II_TRIPLE (Matt, 2026-12-31): triple output on 4 power, vs three Mk I at 9
 	Machine.WALL_LIGHT: 1,  # a light is a small load, like a lamp (Skipper's pick)
 	Machine.SUIT_RACK: 0,  # a rack is furniture/storage: suits need no power (EVA step 1)
 	Machine.FUEL_PUMP: 1,  # the pump draws 1 power while filling (fuel build, Matt 2026-12-15)
@@ -501,7 +501,7 @@ var _blueprints := {}  # Vector2i -> {"tile": int, "machine": int, "cost": int};
 ## effect on gameplay. Painting a plain floor over a variant
 ## clears it; erasing the tile clears it too.
 enum FloorVariant { NONE, CHECKERED, CARPETED, CASINO, LAMINATED, REINFORCED }
-enum WallVariant { NONE, POLISHED }
+enum WallVariant { NONE, POLISHED, REINFORCED_WINDOW }  # REINFORCED_WINDOW rides Tile.WINDOW (Matt, 2026-12-31)
 var _floor_variant := {}  # Vector2i -> FloorVariant; only set when not NONE
 var _wall_variant := {}  # Vector2i -> WallVariant; only set when not NONE
 
@@ -1279,6 +1279,14 @@ func complete_blueprint(c: Vector2i) -> bool:
 		set_floor_variant(c, variant)
 		return true
 	var wall_variant: int = int(bp.get("wall_variant", WallVariant.NONE))
+	if wall_variant == WallVariant.REINFORCED_WINDOW:
+		# Converts an external wall or a plain window; if either
+		# went away while the order waited, no-op like a finish.
+		if get_tile(c) != Tile.WALL and get_tile(c) != Tile.WINDOW:
+			return false
+		set_tile(c, Tile.WINDOW)  # clears any old variant first
+		set_wall_variant(c, wall_variant)
+		return true
 	if wall_variant != WallVariant.NONE:
 		if get_tile(c) != Tile.WALL:
 			return false
