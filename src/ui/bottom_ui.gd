@@ -49,6 +49,17 @@ var _main: Node = null
 const NEED_ICON_REST: Texture2D = preload("res://assets/icons/rest.png")
 const NEED_ICON_HUNGER: Texture2D = preload("res://assets/icons/hunger.png")
 const NEED_ICON_FUN: Texture2D = preload("res://assets/icons/fun.png")
+# Faction icon column on People (Matt, 2026-12-30): icon only,
+# faction name is the tooltip. Indexed by Guest.Faction like the
+# inspector; -1 (staff/bot/trader/rat/cat) leaves the cell blank.
+# Marker PEOPLE_FACTION_COLUMN.
+const FACTION_ICONS: Array[Texture2D] = [
+	preload("res://assets/icons/icon_fleet.png"),
+	preload("res://assets/icons/icon_confederacy.png"),
+	preload("res://assets/icons/icon_symber.png"),
+	preload("res://assets/icons/icon_tiankong.png"),
+	preload("res://assets/icons/icon_raiders.png"),
+]
 var _timer: Timer
 var _log_version := -1  # last log version drawn; -1 forces the first draw
 var _people_rows := {}  # agent key String -> Dictionary of row controls
@@ -93,6 +104,7 @@ const COL_SCHEDULE_NAME := 230
 ## kind order with spacers for the kinds it cannot do.)
 const ROW_SEP := 8
 const COL_NAME := 180
+const COL_FACTION := 52  # faction icon only (20px, centred); header spells Faction
 const COL_HP := 78
 const COL_NEED := 72
 const COL_SAT := 60
@@ -1117,13 +1129,13 @@ func _build_guest_header() -> void:
 	if bool(_headers_built.get("guest", false)) or _main == null:
 		return
 	_build_header(%GuestsRows, [
-		["", COL_NAME, false], ["", COL_HP, false], ["", COL_SAT, false],
+		["", COL_NAME, false], ["", COL_FACTION, false], ["", COL_HP, false], ["", COL_SAT, false],
 		["Needs:", COL_NEEDS_GROUP, false],
 		["", COL_WALLET, false], ["", COL_STAY, false],
 		["", COL_TRAIT_GUEST, false], ["", COL_TYPE, false],
 		["", -1, false],
 	], [
-		["Guest", COL_NAME, false], ["HP", COL_HP, false], ["Sat", COL_SAT, true],
+		["Guest", COL_NAME, false], ["Faction", COL_FACTION, true], ["HP", COL_HP, false], ["Sat", COL_SAT, true],
 		["Rest", COL_NEED, true], ["Hunger", COL_NEED, true], ["Fun", COL_NEED, true],
 		["Wallet", COL_WALLET, false], ["Stay", COL_STAY, false],
 		["Trait", COL_TRAIT_GUEST, false], ["Type", COL_TYPE, false],
@@ -1136,7 +1148,7 @@ func _build_staff_header() -> void:
 	if bool(_headers_built.get("staff", false)) or _main == null:
 		return
 	var name_cells: Array = [
-		["Staff", COL_NAME, false], ["HP", COL_HP, false],
+		["Staff", COL_NAME, false], ["Faction", COL_FACTION, true], ["HP", COL_HP, false],
 		["Rest", COL_NEED, true], ["Hunger", COL_NEED, true], ["Fun", COL_NEED, true],
 	]
 	for entry in SKILL_COLUMNS:
@@ -1146,7 +1158,7 @@ func _build_staff_header() -> void:
 	name_cells.append(["Meal", COL_MEAL, true])
 	name_cells.append(["", COL_FIRE, false])
 	_build_header(%StaffRows, [
-		["", COL_NAME, false], ["", COL_HP, false],
+		["", COL_NAME, false], ["", COL_FACTION, false], ["", COL_HP, false],
 		["Needs:", COL_NEEDS_GROUP, false],
 		["Skills:", COL_SKILLS_GROUP, false],
 		["", COL_TRAIT, false],
@@ -1161,12 +1173,12 @@ func _build_trader_header() -> void:
 	if bool(_headers_built.get("trader", false)) or _main == null:
 		return
 	_build_header(%TradersRows, [
-		["", COL_NAME, false], ["", COL_HP, false],
+		["", COL_NAME, false], ["", COL_FACTION, false], ["", COL_HP, false],
 		["Needs:", COL_NEEDS_GROUP, false],
 		["", COL_WALLET, false], ["", COL_STAY, false],
 		["", -1, false],
 	], [
-		["Trader", COL_NAME, false], ["HP", COL_HP, false],
+		["Trader", COL_NAME, false], ["Faction", COL_FACTION, true], ["HP", COL_HP, false],
 		["Rest", COL_NEED, true], ["Hunger", COL_NEED, true], ["Fun", COL_NEED, true],
 		["Wallet", COL_WALLET, false], ["Stay", COL_STAY, false],
 		["Thought", -1, false],
@@ -1178,10 +1190,10 @@ func _build_raider_header() -> void:
 	if bool(_headers_built.get("raider", false)) or _main == null:
 		return
 	_build_header(%RaidersRows, [
-		["", COL_NAME, false], ["", COL_HP, false],
+		["", COL_NAME, false], ["", COL_FACTION, false], ["", COL_HP, false],
 		["", COL_WEAPON, false], ["", -1, false],
 	], [
-		["Raider", COL_NAME, false], ["HP", COL_HP, false],
+		["Raider", COL_NAME, false], ["Faction", COL_FACTION, true], ["HP", COL_HP, false],
 		["Weapon", COL_WEAPON, false], ["Thought", -1, false],
 	])
 	_headers_built["raider"] = true
@@ -1191,9 +1203,9 @@ func _build_rat_header() -> void:
 	if bool(_headers_built.get("rat", false)) or _main == null:
 		return
 	_build_header(%RatsRows, [
-		["", COL_NAME, false], ["", COL_HP, false], ["", -1, false],
+		["", COL_NAME, false], ["", COL_FACTION, false], ["", COL_HP, false], ["", -1, false],
 	], [
-		["Rat", COL_NAME, false], ["HP", COL_HP, false], ["Thought", -1, false],
+		["Rat", COL_NAME, false], ["Faction", COL_FACTION, true], ["HP", COL_HP, false], ["Thought", -1, false],
 	])
 	_headers_built["rat"] = true
 
@@ -1202,10 +1214,10 @@ func _build_cat_header() -> void:
 	if bool(_headers_built.get("cat", false)) or _main == null:
 		return
 	_build_header(%CatsRows, [
-		["", COL_NAME, false], ["", COL_HP, false],
+		["", COL_NAME, false], ["", COL_FACTION, false], ["", COL_HP, false],
 		["", -1, false],
 	], [
-		["Cat", COL_NAME, false], ["HP", COL_HP, false],
+		["Cat", COL_NAME, false], ["Faction", COL_FACTION, true], ["HP", COL_HP, false],
 		["Thought", -1, false],
 	])
 	_headers_built["cat"] = true
@@ -1236,6 +1248,13 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 	name_label.add_theme_font_size_override("font_size", 14)
 	row.add_child(name_label)
 	out["name"] = name_label
+	var faction_icon := TextureRect.new()
+	faction_icon.custom_minimum_size = Vector2(COL_FACTION, 20)
+	faction_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	faction_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	faction_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(faction_icon)
+	out["faction_icon"] = faction_icon
 	var hp_label := Label.new()
 	hp_label.custom_minimum_size = Vector2(COL_HP, 0)
 	hp_label.add_theme_font_size_override("font_size", 14)
@@ -1356,6 +1375,9 @@ func _make_person_row(d: Dictionary) -> Dictionary:
 		if child is Button:
 			continue
 		(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Faction icon keeps PASS so its tooltip (faction name) shows;
+	# PASS still lets the row click select the agent.
+	faction_icon.mouse_filter = Control.MOUSE_FILTER_PASS
 	row.gui_input.connect(_on_row_clicked.bind(String(d["key"])))
 	return out
 
@@ -1378,6 +1400,14 @@ func _update_person_row(row: Dictionary, d: Dictionary) -> void:
 		name_text += " · For sale"
 	(row["name"] as Label).text = name_text
 	(row["hp"] as Label).text = "HP %d/%d" % [int(d["hp"]), int(d["max_hp"])]
+	var faction_id: int = int(d.get("faction_id", -1))
+	var faction_icon: TextureRect = row["faction_icon"] as TextureRect
+	if faction_id >= 0 and faction_id < FACTION_ICONS.size():
+		faction_icon.texture = FACTION_ICONS[faction_id]
+		faction_icon.tooltip_text = String(d.get("faction", ""))
+	else:
+		faction_icon.texture = null
+		faction_icon.tooltip_text = ""
 	var kind: String = d["kind"]
 	if kind == "guest":
 		(row["sat"] as Label).text = "Sat %d" % int(d["sat"])
