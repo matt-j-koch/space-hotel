@@ -408,7 +408,7 @@ var _total_staff_spent := 0  # what the station has paid for staff meals and ent
 ## touches _credits. Counters tick at their event. Live rows
 ## (station size, rooms, most expensive room) are computed in
 ## get_ledger() on refresh, never stored.
-var _ledger_earnings := {"dining": 0, "entertainment": 0, "lodging": 0, "medical": 0, "fuel": 0, "tips": 0, "bounty": 0}
+var _ledger_earnings := {"dining": 0, "entertainment": 0, "lodging": 0, "medical": 0, "fuel": 0, "tips": 0, "bounty": 0, "quests": 0}
 var _ledger_expenses := {"wages": 0, "construction": 0, "trade_unlocks": 0, "food": 0, "fuel": 0, "staff_expenses": 0}
 var _ledger_counters := {}  # String -> int, see _ledger_count
 var _departed_count := 0
@@ -423,6 +423,7 @@ var _menu_was_paused := false  # pause state before the menu opened, restored on
 var _arrival_timer := FIRST_ARRIVAL
 var _events: StationEvents
 var _events_enabled := true
+var _quests: QuestSystem  # QUESTS_FACTION_REP: faction rep + quests (quests.gd)
 ## Solar flare state (events build, Matt 2026-12-16): Main
 ## owns the minute timer so a flare finishes even if events
 ## are toggled off mid-flare. Blue also holds the +50 power
@@ -440,6 +441,7 @@ const RED_ALERT_COLOR := Color(1.0, 0.12, 0.12)
 ## Accept clears is_for_sale; decline/timeout sends them out.
 var _applicant: Staff = null
 var _applicant_timer := 0.0
+var _applicant_cost := StationEvents.APPLICANT_COST  # 0 for a quest-reward applicant
 const APPLICANT_WAIT_SECONDS := 120.0  # how long the applicant waits for an answer
 var _starter_staff_cell := Vector2i(-1, -1)  # where the starting staff member stands, from STARTER_MAP ('S')
 ## Unified spacesuit inventory (EVA step 1, Matt 2026-12-15):
@@ -713,6 +715,22 @@ func _ready() -> void:
 	_events.set_raider_approach_starter(Callable(self, "_begin_raider_approach"))
 	_events.event_happened.connect(_on_event)
 	_events.event_fired.connect(_on_ledger_event)
+	# QUESTS_FACTION_REP (Matt, 2027-01-01): quests.gd owns rep and
+	# quest state; Main supplies the station snapshot and actions.
+	_quests = QuestSystem.new()
+	_quests.setup({
+		"context": Callable(self, "_quest_context"),
+		"log": Callable(self, "_log"),
+		"count": Callable(self, "_ledger_count"),
+		"earn": Callable(self, "_quest_earn"),
+		"take_fuel": Callable(self, "_quest_take_fuel"),
+		"set_frozen": Callable(_rooms, "set_service_frozen"),
+		"spawn_guests": Callable(self, "_quest_spawn_guests"),
+		"start_raiders": Callable(self, "_quest_start_raiders"),
+		"release_guests": Callable(self, "_quest_release_guests"),
+		"applicant_reward": Callable(self, "_quest_applicant_reward"),
+	})
+	_food.quest_meal_sink = Callable(_quests, "consume_produced_meal")
 
 	# Starfield background (space_background.tscn): its own scene
 	# on CanvasLayer -1, behind the station view. It loads here,
@@ -857,6 +875,9 @@ func _physics_process(delta: float) -> void:
 	# Random events: first one 90s in, then every 90-180s.
 	if _events_enabled:
 		_events.update(delta)
+	# Quests run on their own timer, independent of the random
+	# events toggle; pause freezes them with the simulation.
+	_quests.update(delta)
 	# Flare/applicant timers and the light override run even
 	# with events toggled off: an effect already started
 	# finishes its course (red alert tracks raiders aboard).
@@ -896,12 +917,14 @@ func _physics_process(delta: float) -> void:
 		var entry: Vector2i = ship["entry"]
 		if _grid.get_tile(wall) != StationGrid.Tile.WALL or _rooms.room_at(entry) == null:
 			_approaching_raiders.erase(ship)
+			if int(ship.get("quest_id", 0)) > 0:
+				_quests.raider_wave_fizzled(int(ship["quest_id"]), int(ship["count"]))
 			continue
 		ship["t"] = float(ship["t"]) + delta / RAIDER_APPROACH_TIME
 		ship["centre"] = _raider_approach_centre(ship)
 		if float(ship["t"]) >= 1.0:
 			_approaching_raiders.erase(ship)
-			_spawn_raiders_at(wall, entry, int(ship["count"]))
+			_spawn_raiders_at(wall, entry, int(ship["count"]), int(ship.get("quest_id", 0)))
 	# Automatic arrivals: a shuttle at a time, only if there is a
 	# free airlock and room under the guest cap. The timer resets
 	# on every attempt, so a failed attempt (no airlock, station
@@ -1684,6 +1707,13 @@ func _trader_price(price: int) -> int:
 	return ceili(price / 2.0) if _rooms.has_renowned("Bar") else price
 
 
+## QUESTS_FACTION_REP licence discount: applied after the
+## Renowned Bar halving, licences only, consumed on purchase.
+func _licence_price(price: int) -> int:
+	var trader_price := _trader_price(price)
+	return trader_price - _quests.licence_discount_amount(trader_price)
+
+
 func buy_trader_item(trader_key: String, index: int) -> void:
 	if _trader == null or not is_instance_valid(_trader):
 		return
@@ -1693,7 +1723,8 @@ func buy_trader_item(trader_key: String, index: int) -> void:
 		return
 	var entry: Dictionary = _trader_stock[index]
 	var kind := String(entry.get("kind", ""))
-	var price := _trader_price(int(entry.get("price", 0)))
+	var price := _licence_price(int(entry.get("price", 0))) if kind == "licence" \
+		else _trader_price(int(entry.get("price", 0)))
 	if _credits < price:
 		_log("Need %dcr for the %s (have %dcr)." % [price, String(entry["label"]), _credits])
 		_refresh_hud()
@@ -1705,6 +1736,7 @@ func buy_trader_item(trader_key: String, index: int) -> void:
 				return
 			if not _tier_prerequisite_owned(tier_id):
 				return
+			_quests.consume_licence_discount(_trader_price(int(entry.get("price", 0))))
 			_ledger_spend("trade_unlocks", price)
 			_licences_owned[tier_id] = true
 			_trader_stock.remove_at(index)
@@ -1771,7 +1803,9 @@ func _trader_stock_display() -> Array:
 	var out: Array = []
 	for entry in _trader_stock:
 		var shown: Dictionary = (entry as Dictionary).duplicate()
-		shown["price"] = _trader_price(int(shown.get("price", 0)))
+		shown["price"] = _licence_price(int(shown.get("price", 0))) \
+			if String(shown.get("kind", "")) == "licence" \
+			else _trader_price(int(shown.get("price", 0)))
 		out.append(shown)
 	return out
 
@@ -1973,8 +2007,24 @@ func _spawn_shuttle_guest(shuttle_id: int, archetype: int, purpose: int = -1) ->
 			continue
 		if not _reservations.is_tile_free(c, -1):
 			continue
-		var guest := _create_guest(c, archetype, _shuttles.shuttle_stay(shuttle_id), purpose)
+		var spec := _shuttles.quest_spec_for_shuttle(shuttle_id)
+		var options := {}
+		if not spec.is_empty():
+			options = {
+				"faction": int(spec["faction"]),
+				"quest_id": int(spec["quest_id"]),
+				"quest_role": String(spec["role"]),
+				"free_service": bool(spec.get("free_service", false)),
+				"traits": spec.get("traits", []),
+			}
+			if int(spec.get("wallet", -1)) >= 0:
+				options["wallet"] = int(spec["wallet"])
+		var guest := _create_guest(c, archetype, _shuttles.shuttle_stay(shuttle_id), purpose, options)
 		guest.shuttle_id = shuttle_id
+		if not spec.is_empty():
+			if float(spec.get("health", 100.0)) < 0.0:
+				guest.health = randf_range(30.0, 60.0)  # wounded gunslingers
+			_quests.quest_guest_spawned(int(spec["quest_id"]), guest.guest_id)
 		# Rats arrive with the shuttle: roll once per docked shuttle,
 		# on its first guest stepping off.
 		_maybe_spawn_rats(shuttle_id, room)
@@ -2119,11 +2169,12 @@ func _remove_stock_entry_for(agent) -> void:
 ## seconds, and the raiders board only when it attaches. Called by
 ## the raiders event (via the approach starter), which picked the
 ## wall, the interior entry cell, and the count.
-func _begin_raider_approach(wall: Vector2i, entry: Vector2i, count: int) -> void:
+func _begin_raider_approach(wall: Vector2i, entry: Vector2i, count: int, quest_id: int = 0) -> void:
 	var ship := {
 		"wall": wall,
 		"entry": entry,
 		"count": count,
+		"quest_id": quest_id,
 		"t": 0.0,
 		"centre": Vector2.ZERO,
 	}
@@ -2147,9 +2198,11 @@ func _raider_approach_centre(ship: Dictionary) -> Vector2:
 ## breathable floor cells in the wall's room, alternating pistols
 ## and swords. If the room has no free cell, nobody boards and the
 ## raid fizzles (the event already fired, so no retry).
-func _spawn_raiders_at(wall: Vector2i, entry: Vector2i, count: int) -> void:
+func _spawn_raiders_at(wall: Vector2i, entry: Vector2i, count: int, quest_id: int = 0) -> void:
 	var room := _rooms.room_at(entry)
 	if room == null:
+		if quest_id > 0:
+			_quests.raider_wave_fizzled(quest_id, count)
 		return
 	var spawned := 0
 	for c in room.cells:
@@ -2160,18 +2213,23 @@ func _spawn_raiders_at(wall: Vector2i, entry: Vector2i, count: int) -> void:
 		if not _rooms.is_breathable(c):
 			continue
 		var weapon := Raider.Weapon.PISTOL if spawned % 2 == 0 else Raider.Weapon.SWORD
-		var raider := _create_raider(c, weapon, wall, entry)
+		var raider := _create_raider(c, weapon, wall, entry, quest_id)
 		if raider == null:
 			continue
 		spawned += 1
+	if quest_id > 0 and spawned == 0:
+		_quests.raider_wave_fizzled(quest_id, count)
+	elif quest_id > 0 and spawned < count:
+		_quests.raider_spawn_shortfall(quest_id, count - spawned)
 	if spawned > 0:
 		_on_event("Raiders boarding! %d raider%s attached to the hull." % [spawned, "" if spawned == 1 else "s"])
 
 
-func _create_raider(cell: Vector2i, weapon: int, wall: Vector2i = NONE_CELL, entry: Vector2i = NONE_CELL) -> Raider:
+func _create_raider(cell: Vector2i, weapon: int, wall: Vector2i = NONE_CELL, entry: Vector2i = NONE_CELL, quest_id: int = 0) -> Raider:
 	var raider := Raider.new()
 	add_child(raider)
 	raider.process_mode = Node.PROCESS_MODE_PAUSABLE  # frozen while the game is paused
+	raider.quest_id = quest_id
 	raider.setup(_grid, _rooms, Callable(_view, "fixture_brightness_at") if _view != null else Callable())
 	raider.agent_name = _unique_name(true)
 	raider.spawn_at(cell, weapon, wall, entry)
@@ -2183,6 +2241,8 @@ func _create_raider(cell: Vector2i, weapon: int, wall: Vector2i = NONE_CELL, ent
 
 
 func _on_raider_died(raider: Raider) -> void:
+	if raider.quest_id > 0:
+		_quests.raider_resolved(raider.quest_id)
 	_raiders.erase(raider)
 	_release_name(raider.agent_name)
 	raider.queue_free()
@@ -2208,6 +2268,8 @@ func _on_raider_left(raider: Raider) -> void:
 	# A raider whose 120s are up, or who found no living agent:
 	# same cleanup as a death, minus the kill. A pending fight for
 	# it is dropped too.
+	if raider.quest_id > 0:
+		_quests.raider_resolved(raider.quest_id)
 	_raiders.erase(raider)
 	_release_name(raider.agent_name)
 	raider.queue_free()
@@ -2235,6 +2297,7 @@ func _on_raider_shot(from_pos: Vector2, to_pos: Vector2) -> void:
 func _on_staff_died(member: Staff) -> void:
 	if not _staff.has(member):
 		return
+	_quests.staff_gone(member.staff_id)
 	if member == _applicant:
 		_applicant = null
 		_release_name(member.agent_name)
@@ -2320,7 +2383,7 @@ func _allocate_agent_id() -> int:
 	return id
 
 
-func _create_guest(cell: Vector2i, archetype: int = -1, stay_override: float = -1.0, purpose: int = -1) -> Guest:
+func _create_guest(cell: Vector2i, archetype: int = -1, stay_override: float = -1.0, purpose: int = -1, options: Dictionary = {}) -> Guest:
 	var guest := Guest.new()
 	add_child(guest)
 	guest.process_mode = Node.PROCESS_MODE_PAUSABLE  # frozen while the game is paused
@@ -2337,12 +2400,19 @@ func _create_guest(cell: Vector2i, archetype: int = -1, stay_override: float = -
 	# The view's fixture-only brightness query rides along for
 	# the dark-room satisfaction malus (Matt, 2026-12-18),
 	# sampled by the guest at use completion.
-	guest.setup(_grid, _rooms, _reservations, _allocate_agent_id(), _pick_archetype() if archetype < 0 else archetype, guest_purpose, _shuttles, _power, _food, _medical, Callable(_view, "fixture_brightness_at") if _view != null else Callable())
+	# QUESTS_FACTION_REP: faction is rolled here, weighted by
+	# faction reputation, unless a quest forced it; the arrival
+	# rep snapshot rides along for negative-satisfaction scaling.
+	if not options.has("faction"):
+		options["faction"] = _quests.roll_faction()
+	options["faction_rep"] = _quests.rep_for(int(options["faction"]))
+	guest.setup(_grid, _rooms, _reservations, _allocate_agent_id(), _pick_archetype() if archetype < 0 else archetype, guest_purpose, _shuttles, _power, _food, _medical, Callable(_view, "fixture_brightness_at") if _view != null else Callable(), options)
 	guest.weapon_tier = _weapon_tier
 	guest.agent_name = _unique_name(false)
 	guest.spawn_at(cell, stay_override)
 	guest.status_changed.connect(_refresh_hud)
 	guest.departed.connect(_on_guest_departed)
+	guest.died.connect(_on_guest_died_quest)
 	guest.paid.connect(_on_guest_paid)
 	guest.service_completed.connect(_on_guest_service_completed)
 	guest.cat_petted.connect(_on_cat_petted)
@@ -2386,6 +2456,209 @@ func _on_event(text: String) -> void:
 ## Licence check for the events system (price shock gate).
 func _licence_owned_id(tier_id: String) -> bool:
 	return _licences_owned.has(tier_id)
+
+
+# --- Quests / faction reputation (QUESTS_FACTION_REP) ------------------
+# quests.gd owns the state; these are Main's snapshot and actions.
+
+var _quest_context_cache: Dictionary = {}
+var _quest_context_at := -100.0
+
+func _quest_context() -> Dictionary:
+	var now := _game_seconds()
+	if now - _quest_context_at < 0.5 and not _quest_context_cache.is_empty():
+		return _quest_context_cache
+	_quest_context_at = now
+	var population := 0
+	for guest in _guests:
+		if guest.is_alive():
+			population += 1
+	var staff_candidates: Array = []
+	for member in _staff:
+		if member.is_alive() and not member.is_for_sale:
+			population += 1
+			if not member.is_bot and not member.is_leaving():
+				staff_candidates.append({"id": member.staff_id, "name": _staff_label(member)})
+	if _trader != null and is_instance_valid(_trader) and _trader.is_alive():
+		population += 1
+	var freeze_services: Array = []
+	for need in RoomMap.SERVICE_NEEDS:
+		if _rooms.is_service_frozen(need):
+			continue
+		for room in _rooms.rooms:
+			if not room.is_staff_only and _rooms.has_service_bar(room, need):
+				freeze_services.append(need)
+				break
+	var renowned_candidates: Array = []
+	var renowned_gates := {
+		"Hotel Room": "hotel_1", "Greenhouse": "basics_2",
+		"Dining": "dining_2", "Observation Deck": "gaming_1",
+		"Casino / Lounge": "gaming_1", "Kitchen": "dining_2",
+		"Bar": "liquor_1", "Fuel Station": "fuel_1",
+		"Crew Quarters": "basics_1", "Medbay": "medical_1",
+	}
+	for room_type in renowned_gates:
+		if _licence_owned_id(String(renowned_gates[room_type])) \
+				and not _rooms.has_renowned(room_type):
+			renowned_candidates.append(room_type)
+	var has_kitchen := false
+	for c in _grid.machine_cells():
+		var machine: int = _grid.get_machine(c)
+		if machine == StationGrid.Machine.KITCHEN \
+				or machine == StationGrid.Machine.GOURMET_KITCHEN:
+			has_kitchen = true
+			break
+	var quest_raiders_alive := {}
+	for raider in _raiders:
+		if raider.quest_id > 0:
+			quest_raiders_alive[raider.quest_id] = int(quest_raiders_alive.get(raider.quest_id, 0)) + 1
+	var quest_raiders_approaching := {}
+	for ship in _approaching_raiders:
+		var qid: int = int(ship.get("quest_id", 0))
+		if qid > 0:
+			quest_raiders_approaching[qid] = int(quest_raiders_approaching.get(qid, 0)) + int(ship["count"])
+	_quest_context_cache = {
+		"day": _day,
+		"reputation": _reputation,
+		"credits": _credits,
+		"population": population,
+		"free_airlock": _shuttles.free_airlock_count() > 0,
+		"any_service_open": _rooms.any_guest_service_open("hunger") \
+			or _rooms.any_guest_service_open("rest") \
+			or _rooms.any_guest_service_open("recreation"),
+		"hull_available": not _quest_hull_walls().is_empty(),
+		"staff_candidates": staff_candidates,
+		"freeze_services": freeze_services,
+		"renowned_candidates": renowned_candidates,
+		"renowned_types": _rooms.renowned_types(),
+		"has_kitchen": has_kitchen,
+		"fuel_licence": _licence_owned_id("fuel_1"),
+		"fuel_capacity": _fuel.capacity(),
+		"quest_raiders_alive": quest_raiders_alive,
+		"quest_raiders_approaching": quest_raiders_approaching,
+	}
+	return _quest_context_cache
+
+
+func _quest_earn(amount: int) -> void:
+	_ledger_earn("quests", amount)
+	_refresh_hud()
+
+
+func _quest_take_fuel(wanted: int) -> int:
+	var taken := 0
+	while taken < wanted and _fuel.take_unit():
+		taken += 1
+	return taken
+
+
+func _quest_spawn_guests(spec: Dictionary) -> bool:
+	return _shuttles.dock_shuttle(int(spec["count"]), int(spec["archetype"]),
+		int(spec["purpose"]), spec)
+
+
+func _quest_release_guests(quest_id: int) -> void:
+	for guest in _guests:
+		if guest.quest_id == quest_id and guest.is_alive():
+			guest.force_depart()
+
+
+func _quest_hull_walls() -> Array:
+	var out: Array = []
+	for y in _grid.size.y:
+		for x in _grid.size.x:
+			var c := Vector2i(x, y)
+			if _grid.get_tile(c) != StationGrid.Tile.WALL:
+				continue
+			var touches_room := false
+			var touches_space := false
+			for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+				var t: int = _grid.get_tile(c + d)
+				if t == StationGrid.Tile.FLOOR:
+					touches_room = true
+				elif t == StationGrid.Tile.SPACE:
+					touches_space = true
+			if touches_room and touches_space:
+				out.append(c)
+	return out
+
+
+func _quest_start_raiders(count: int, quest_id: int) -> bool:
+	var walls := _quest_hull_walls()
+	if walls.is_empty():
+		return false
+	var wall: Vector2i = walls[randi() % walls.size()]
+	var entry := NONE_CELL
+	for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		if _grid.get_tile(wall + d) == StationGrid.Tile.FLOOR:
+			entry = wall + d
+			break
+	if entry == NONE_CELL or _rooms.room_at(entry) == null:
+		return false
+	_begin_raider_approach(wall, entry, count, quest_id)
+	_log("Raider ship approaching the hull!")
+	return true
+
+
+## Skilled applicant reward: same waiting-applicant slot as the
+## event, but no hire fee and guaranteed skill levels by rarity.
+func _quest_applicant_reward(rarity: String) -> bool:
+	if _applicant != null:
+		return false
+	var cell := _find_airlock_cell()
+	if cell == Vector2i(-1, -1):
+		return false
+	var member := _add_staff_member(cell, false, true)
+	member.agent_name = _unique_name(false)
+	member.roll_applicant_skills()
+	var skills := [Staff.Skill.SOCIAL, Staff.Skill.BUILDING, Staff.Skill.REPAIR,
+		Staff.Skill.COOKING, Staff.Skill.CLEANING, Staff.Skill.COMBAT]
+	skills.shuffle()
+	match rarity:
+		"common":
+			member.set_skill_level(int(skills[0]), 4)
+		"uncommon":
+			member.set_skill_level(int(skills[0]), randi_range(4, 5))
+		"rare":
+			member.set_skill_level(int(skills[0]), randi_range(4, 5))
+			member.set_skill_level(int(skills[1]), randi_range(4, 5))
+	member.thought = "Applying for work"
+	_applicant = member
+	_applicant_timer = APPLICANT_WAIT_SECONDS
+	_applicant_cost = 0
+	_log("Quest applicant: %s offers to join the crew for free. Answer on the Events tab." % member.agent_name)
+	_refresh_hud()
+	return true
+
+
+## UI seam for the quest window (ui.gd alert click).
+func get_quest_window(quest_id: int) -> Dictionary:
+	return _quests.window_payload(quest_id)
+
+
+func accept_quest(quest_id: int) -> void:
+	if _quests.accept_quest(quest_id):
+		_refresh_hud()
+
+
+func decline_quest(quest_id: int) -> void:
+	if _quests.decline_quest(quest_id):
+		_refresh_hud()
+
+
+func abandon_quest(quest_id: int) -> void:
+	if _quests.abandon_quest(quest_id):
+		_refresh_hud()
+
+
+func claim_quest_reward(quest_id: int, choice: String) -> bool:
+	var claimed := _quests.claim_reward(quest_id, choice)
+	_refresh_hud()
+	return claimed
+
+
+func get_faction_rows() -> Array:
+	return _quests.faction_rows()
 
 
 ## Solar flare start (events hook): blue holds +50 power
@@ -2514,6 +2787,7 @@ func _applicant_arrive() -> bool:
 	member.thought = "Applying for work"
 	_applicant = member
 	_applicant_timer = APPLICANT_WAIT_SECONDS
+	_applicant_cost = StationEvents.APPLICANT_COST
 	_log("Skilled applicant: %s (all skills 3+) offers to join the crew for %dcr. Answer on the Events tab." % [member.agent_name, StationEvents.APPLICANT_COST])
 	_refresh_hud()
 	return true
@@ -2539,9 +2813,9 @@ func get_applicant() -> Dictionary:
 	return {
 		"name": _applicant.agent_name,
 		"skills": _applicant._skills_text(),
-		"cost": StationEvents.APPLICANT_COST,
+		"cost": _applicant_cost,
 		"seconds_left": int(ceilf(maxf(0.0, _applicant_timer))),
-		"affordable": _credits >= StationEvents.APPLICANT_COST,
+		"affordable": _credits >= _applicant_cost,
 	}
 
 
@@ -2552,11 +2826,11 @@ func get_applicant() -> Dictionary:
 func accept_applicant() -> void:
 	if _applicant == null:
 		return
-	if _credits < StationEvents.APPLICANT_COST:
-		_log("Need %dcr to hire %s (have %dcr)." % [StationEvents.APPLICANT_COST, _applicant.agent_name, _credits])
+	if _credits < _applicant_cost:
+		_log("Need %dcr to hire %s (have %dcr)." % [_applicant_cost, _applicant.agent_name, _credits])
 		_refresh_hud()
 		return
-	_ledger_spend("wages", StationEvents.APPLICANT_COST)
+	_ledger_spend("wages", _applicant_cost)
 	_ledger_count("staff_hired")
 	var member := _applicant
 	_applicant = null
@@ -2748,6 +3022,7 @@ func _fire_staff() -> void:
 			continue
 		if not _staff[i].is_leaving():
 			_ledger_count("staff_fired")
+			_quests.staff_fired(_staff[i].staff_id)
 			_staff[i].quit()
 			_refresh_hud()
 			return
@@ -2765,6 +3040,7 @@ func _fire_staff_by_key(key: String) -> void:
 		if "staff_%d" % member.get_instance_id() == key:
 			if not member.is_for_sale and not member.is_leaving():
 				_ledger_count("staff_fired")
+				_quests.staff_fired(member.staff_id)
 				member.quit()
 				_refresh_hud()
 				return
@@ -3735,7 +4011,11 @@ func _refresh_jobs() -> void:
 				gourmet_cooks_in_flight += 1
 			else:
 				cooks_in_flight += 1
-	if _food.kitchen_stock() < StationFood.COOK_THRESHOLD:
+	# QUESTS_FACTION_REP Give Meals: while a donation is wanted,
+	# cooks keep producing past the stock threshold/cap — the
+	# meal diverts into the quest instead of stock (food.gd sink).
+	var meal_donations_wanted := _quests.meal_donations_wanted()
+	if _food.kitchen_stock() < StationFood.COOK_THRESHOLD or meal_donations_wanted > cooks_in_flight:
 		for c in _grid.machine_cells():
 			if _grid.get_machine(c) != StationGrid.Machine.KITCHEN:
 				continue
@@ -3746,11 +4026,12 @@ func _refresh_jobs() -> void:
 			if _grid.is_worn(c):
 				continue
 			if not _job_exists("cook", c) and not _job_assigned("cook", c):
-				if _food.kitchen_stock() + cooks_in_flight >= _food.kitchen_cap():
+				if meal_donations_wanted <= cooks_in_flight \
+						and _food.kitchen_stock() + cooks_in_flight >= _food.kitchen_cap():
 					break
 				_jobs.append({"kind": "cook", "cell": c, "gourmet": false})
 				cooks_in_flight += 1
-	if _food.gourmet_stock() < StationFood.GOURMET_THRESHOLD:
+	if _food.gourmet_stock() < StationFood.GOURMET_THRESHOLD or meal_donations_wanted > gourmet_cooks_in_flight:
 		for c in _grid.machine_cells():
 			if _grid.get_machine(c) != StationGrid.Machine.GOURMET_KITCHEN:
 				continue
@@ -3761,7 +4042,8 @@ func _refresh_jobs() -> void:
 			if _grid.is_worn(c):
 				continue
 			if not _job_exists("cook", c) and not _job_assigned("cook", c):
-				if _food.gourmet_stock() + gourmet_cooks_in_flight >= _food.gourmet_cap():
+				if meal_donations_wanted <= gourmet_cooks_in_flight \
+						and _food.gourmet_stock() + gourmet_cooks_in_flight >= _food.gourmet_cap():
 					break
 				_jobs.append({"kind": "cook", "cell": c, "gourmet": true})
 				gourmet_cooks_in_flight += 1
@@ -4442,6 +4724,7 @@ func _on_staff_need_warning(member: Staff, text: String) -> void:
 func _on_staff_left(member: Staff) -> void:
 	if not _staff.has(member):
 		return
+	_quests.staff_gone(member.staff_id)
 	if member == _applicant:
 		_applicant = null
 	_log("%s left" % _staff_label(member))
@@ -4833,6 +5116,14 @@ func get_ledger() -> Dictionary:
 	out["expense_total"] = "%dcr" % expense_total
 	for key in _ledger_counters.keys():
 		out[String(key)] = str(int(_ledger_counters[key]))
+	for row in _quests.faction_rows():
+		var rep: float = float(row["rep"])
+		var text := "%s%d %s" % ["+" if rep > 0.0 else "", int(round(rep)), String(row["standing"])]
+		if not String(row["quest"]).is_empty():
+			text += " — " + String(row["quest"])
+		out["faction_%d" % int(row["faction"])] = text
+	var discount_text := _quests.licence_discount_text()
+	out["licence_discount"] = discount_text if not discount_text.is_empty() else "—"
 	return out
 
 
@@ -5174,6 +5465,9 @@ func get_alerts() -> Array:
 		out.append(_alert("applicant_waiting", 2,
 			"Applicant waiting (%s)" % _countdown_text(_applicant_timer),
 			_applicant.current_cell()))
+	# QUESTS_FACTION_REP: quest offers/active/reward alerts join
+	# the same green stack; clicking opens the quest window.
+	out.append_array(_quests.alerts())
 	return out
 
 
@@ -5990,6 +6284,19 @@ func _on_build_note(text: String) -> void:
 	_refresh_hud()
 
 
+## QUESTS_FACTION_REP: death rep (-5 to the guest's faction) and
+## quest outcome at the moment of death; corpse pruning, death
+## alert and ledger kill count stay in _prune_dead_guests.
+func _on_guest_died_quest(guest: Guest) -> void:
+	_quests.guest_died({
+		"faction": guest.faction,
+		"satisfaction": guest.satisfaction,
+		"review_weight": guest.review_weight(),
+		"quest_id": guest.quest_id,
+		"guest_id": guest.guest_id,
+	})
+
+
 func _on_guest_departed(guest: Guest) -> void:
 	if not _guests.has(guest):
 		return
@@ -6002,6 +6309,13 @@ func _on_guest_departed(guest: Guest) -> void:
 	# it about -6, a happy trader at 86 moves it about +2.
 	var old_reputation := _reputation
 	_reputation = clampf(_reputation + (guest.satisfaction - 50.0) * 0.05 * guest.review_weight(), 0.0, 100.0)
+	_quests.guest_departed({
+		"faction": guest.faction,
+		"satisfaction": guest.satisfaction,
+		"review_weight": guest.review_weight(),
+		"quest_id": guest.quest_id,
+		"guest_id": guest.guest_id,
+	})
 	var rep_delta := int(round(_reputation - old_reputation))
 	var rep_sign := "+" if rep_delta >= 0 else ""
 	var who := guest.agent_name if not guest.agent_name.is_empty() else "Guest %d" % guest.guest_id

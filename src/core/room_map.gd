@@ -511,6 +511,10 @@ var _type_service_masks: Dictionary = {}  # room_type -> {need -> mask}; live co
 ## being room floor are pruned at the end of rebuild(), so
 ## erased-then-repainted floor does not resurrect one.
 var _cell_service_override := PackedInt32Array()
+## QUESTS_FACTION_REP Service Freeze: needs forced closed
+## station-wide by an active quest, above every hours cascade
+## level. Player hours are untouched and resume when it lifts.
+var _frozen_services := {}  # need -> true
 
 
 func _init(grid: StationGrid) -> void:
@@ -857,7 +861,23 @@ func service_hours_source(room: Room, need: String) -> String:
 ## only rooms answer by their mask like any room; the
 ## guest-facing queries below are the ones that exclude
 ## them, because a guest can never use a staff room.
+func set_service_frozen(need: String, frozen: bool) -> void:
+	if not SERVICE_NEEDS.has(need):
+		return
+	if frozen:
+		_frozen_services[need] = true
+	else:
+		_frozen_services.erase(need)
+	service_hours_changed.emit()
+
+
+func is_service_frozen(need: String) -> bool:
+	return bool(_frozen_services.get(need, false))
+
+
 func is_service_open(room: Room, need: String, hour: int = -1) -> bool:
+	if is_service_frozen(need):
+		return false
 	if not has_service_bar(room, need):
 		return false
 	return service_mask_open_at(effective_service_mask(room, need), current_hour if hour < 0 else hour)
@@ -892,7 +912,7 @@ func is_guest_service_open_at_cell(cell: Vector2i, need: String, hour: int = -1)
 	# arrivals or drives room lights. A guest already aboard
 	# seeking rest (or health) may still choose it, always open
 	# like treatment; hunger/fun alone never seek it.
-	if _grid != null and _grid.get_machine(cell) == StationGrid.Machine.CRYOPOD and (need == "rest" or need == "health"):
+	if _grid != null and _grid.get_machine(cell) == StationGrid.Machine.CRYOPOD and (need == "health" or (need == "rest" and not is_service_frozen("rest"))):
 		return true
 	return is_service_open(room, need, hour)
 
@@ -1903,6 +1923,15 @@ func has_renowned(room_type: String) -> bool:
 		if room.room_type == room_type and room.quality_tier == 3:
 			return true
 	return false
+
+
+## QUESTS_FACTION_REP: every room type currently Renowned.
+func renowned_types() -> Array:
+	var out: Array = []
+	for room in rooms:
+		if room.quality_tier == 3 and not out.has(room.room_type):
+			out.append(room.room_type)
+	return out
 
 
 func renowned_buff_text(room: Room) -> String:

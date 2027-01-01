@@ -49,6 +49,7 @@ const RAIDER_TEXTURES := {
 }
 
 var health := MAX_HEALTH
+var quest_id := 0  # QUESTS_FACTION_REP: quest that sent this raider, 0 = random raid
 var agent_name := ""  # display name ('"Razor" Kade'), assigned by Main at spawn; empty in tests
 var state: int = State.TO_TARGET
 var weapon: int = Weapon.PISTOL

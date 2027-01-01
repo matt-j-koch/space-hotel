@@ -718,6 +718,12 @@ func skill_level(skill: int) -> int:
 	return int(_skills.get(skill, SKILL_BASE))
 
 
+## QUESTS_FACTION_REP: quest applicant rewards guarantee skill
+## levels on top of the applicant roll.
+func set_skill_level(skill: int, level: int) -> void:
+	_skills[skill] = clampi(level, SKILL_MIN, SKILL_MAX)
+
+
 ## Time multiplier for a job in `skill`'s domain: skill 3 is the
 ## current speed (1.0x time), each point above 3 cuts 25% off the
 ## job time, each point below adds 25%. So a skill 5 works twice as

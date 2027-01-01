@@ -184,7 +184,7 @@ func update(delta: float) -> void:
 ## when it arrives. A manifest of 0 is a pickup shuttle: it brings
 ## no one, it only collects guests trying to leave (see
 ## _pickup_ready for when it leaves).
-func dock_shuttle(manifest_size: int, archetype: int = -1, purpose: int = -1) -> bool:
+func dock_shuttle(manifest_size: int, archetype: int = -1, purpose: int = -1, quest_spec: Dictionary = {}) -> bool:
 	# Try the airlocks in a random order, not room-id order: with
 	# more than one airlock, always taking the first free one meant
 	# every shuttle used the same (usually the newest, lowest-id)
@@ -245,6 +245,7 @@ func dock_shuttle(manifest_size: int, archetype: int = -1, purpose: int = -1) ->
 			"manifest": manifest,
 			"archetype": archetype,
 			"purpose": shuttle_purpose,
+			"quest_spec": quest_spec.duplicate(),
 			"t": 0.0,
 			"centre": Vector2.ZERO,
 		}
@@ -378,6 +379,10 @@ func _dock_now(shuttle: Dictionary) -> void:
 	_grid.set_door_open(door, true)
 	_atmosphere.set_door_sealed(door, true)
 	var manifest: int = shuttle["manifest"]
+	var quest_spec: Dictionary = shuttle.get("quest_spec", {})
+	var stay := _roll_shuttle_stay(int(shuttle["purpose"]))
+	if quest_spec.has("stay") and float(quest_spec["stay"]) > 0.0:
+		stay = float(quest_spec["stay"])
 	var docked := {
 		"id": shuttle["id"],
 		"door_cell": door,
@@ -387,7 +392,8 @@ func _dock_now(shuttle: Dictionary) -> void:
 		"guests": [],
 		"archetype": shuttle["archetype"],
 		"purpose": shuttle["purpose"],
-		"stay": _roll_shuttle_stay(int(shuttle["purpose"])),
+		"quest_spec": quest_spec,
+		"stay": stay,
 		"spawn_stall": 0.0,
 	}
 	_shuttles.append(docked)
@@ -503,6 +509,16 @@ func shuttle_stay(shuttle_id: int) -> float:
 	if shuttle.is_empty():
 		return -1.0
 	return float(shuttle["stay"])
+
+
+## QUESTS_FACTION_REP: the quest guest spec this shuttle carries,
+## {} for an ordinary shuttle. Main reads it per guest spawned.
+func quest_spec_for_shuttle(shuttle_id: int) -> Dictionary:
+	var shuttle := _shuttle_by_id(shuttle_id)
+	if shuttle.is_empty():
+		return {}
+	var spec: Dictionary = shuttle.get("quest_spec", {})
+	return spec.duplicate()
 
 
 ## True when a shuttle's whole manifest has disembarked, or the

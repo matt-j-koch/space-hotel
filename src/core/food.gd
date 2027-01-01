@@ -54,6 +54,7 @@ var _beer := 0
 var _wine := 0
 var _liquor := 0
 var _vending_timer := 0.0
+var quest_meal_sink: Callable = Callable()  # QUESTS_FACTION_REP Give Meals: divert produced meals before stock
 
 
 func setup(grid: StationGrid, power: StationPower) -> void:
@@ -170,6 +171,8 @@ func _working_vending_count() -> int:
 ## up to the effective cap (base 5, +10 per working refrigerator).
 ## Returns false when the stock is already full.
 func add_kitchen_meal() -> bool:
+	if quest_meal_sink.is_valid() and bool(quest_meal_sink.call("kitchen")):
+		return true
 	if _kitchen_meals >= kitchen_cap():
 		return false
 	_kitchen_meals += 1
@@ -181,6 +184,8 @@ func add_kitchen_meal() -> bool:
 ## +10 per working refrigerator). Returns false when the stock is
 ## already full.
 func add_gourmet_meal() -> bool:
+	if quest_meal_sink.is_valid() and bool(quest_meal_sink.call("gourmet")):
+		return true
 	if _gourmet_meals >= gourmet_cap():
 		return false
 	_gourmet_meals += 1

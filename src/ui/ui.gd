@@ -207,7 +207,9 @@ The raw price drifts over time. Your margin on each sale is fixed, so when you b
 
 Rats deserve a mention of their own: left in a room with food, they eat your meal stock. Hunt them before the kitchen empties.
 
-Not every event is bad. A skilled applicant may ask to join the crew, and occasionally the station finds itself with more fuel or food than it had. The Ledger keeps a running count of everything that has befallen the station, if you want the full history."""],
+Not every event is bad. A skilled applicant may ask to join the crew, and occasionally the station finds itself with more fuel or food than it had. The Ledger keeps a running count of everything that has befallen the station, if you want the full history.
+
+Guests belong to factions, and each faction remembers how its people were treated here. Faction reputation is in the Ledger: trusted factions send more guests and their people shrug off bad moments, distrusted factions send fewer and take offence harder. Factions also offer quests — green alerts at the top left. Click one to see the requirements, deadline, reputation effects and reward choices before you accept or decline."""],
 ]
 
 const HEADER_COLOR := Color(0.62, 0.68, 0.80)
@@ -263,7 +265,26 @@ var _alert_stack: VBoxContainer
 var _alert_rows := {}  # alert key -> PanelContainer
 var _alert_labels := {}  # alert key -> Label
 var _alert_cells := {}  # alert key -> Vector2i (NONE = no jump)
+var _alert_quest_ids := {}  # alert key -> quest id (QUESTS_FACTION_REP)
 var _dismissed_alerts := {}  # alert key -> true
+var _quest_panel: PanelContainer
+var _quest_id := 0
+var _quest_icon: TextureRect
+var _quest_title: Label
+var _quest_faction: Label
+var _quest_objective: Label
+var _quest_time: Label
+var _quest_rep_effects: Label
+var _quest_accept_button: Button
+var _quest_decline_button: Button
+var _quest_abandon_button: Button
+var _quest_reward_buttons := {}  # choice -> Button
+const FACTION_ICONS: Array = [
+	preload("res://assets/icons/icon_fleet.png"),
+	preload("res://assets/icons/icon_confederacy.png"),
+	preload("res://assets/icons/icon_symber.png"),
+	preload("res://assets/icons/icon_tiankong.png"),
+]
 var _ledger_panel: PanelContainer
 var _ledger_values := {}  # ledger key -> value Label, refreshed while open
 
@@ -498,6 +519,8 @@ func refresh() -> void:
 		_speed_button.tooltip_text = \
 			"Game speed: %dx (click to cycle)" % int(speed)
 	_refresh_alerts()
+	if _quest_panel != null and _quest_panel.visible:
+		_refresh_quest_window()
 	_fit_bar_height()
 
 
@@ -518,6 +541,7 @@ func _refresh_alerts() -> void:
 		present[key] = true
 		_alert_cells[key] = alert["cell"] if bool(alert["has_cell"]) \
 			else Vector2i(-1, -1)
+		_alert_quest_ids[key] = int(alert.get("quest_id", 0))
 		if not _alert_rows.has(key):
 			_make_alert_row(key, int(alert["severity"]))
 		var label: Label = _alert_labels[key]
@@ -536,6 +560,7 @@ func _refresh_alerts() -> void:
 			_alert_rows.erase(key)
 			_alert_labels.erase(key)
 			_alert_cells.erase(key)
+			_alert_quest_ids.erase(key)
 	for key in _dismissed_alerts.keys():
 		if not present.has(key):
 			_dismissed_alerts.erase(key)
@@ -565,6 +590,12 @@ func _make_alert_row(key: String, severity: int) -> void:
 func _on_alert_gui_input(event: InputEvent, key: String) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
+			var quest_id: int = int(_alert_quest_ids.get(key, 0))
+			if quest_id > 0:
+				# Quest alert opens the quest window (Matt,
+				# 2027-01-01), same stack/manner as alerts.
+				_open_quest_window(quest_id)
+				return
 			if key == "trader_docked" and _main != null:
 				# Trader alert opens the shop, not a camera jump
 				# (Matt, 2026-12-29).
@@ -574,6 +605,8 @@ func _on_alert_gui_input(event: InputEvent, key: String) -> void:
 			if cell != Vector2i(-1, -1) and _main != null:
 				_main.center_camera_on_cell(cell)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if int(_alert_quest_ids.get(key, 0)) > 0:
+				return  # quest alerts are not dismissible; decline in the window
 			_dismissed_alerts[key] = true
 			if _alert_rows.has(key):
 				(_alert_rows[key] as PanelContainer).visible = false
@@ -800,6 +833,7 @@ func _build_bar() -> void:
 	# (later child) draws over it when Menu opens with the
 	# ledger up.
 	_build_ledger()
+	_build_quest_window()
 	_build_menu()
 
 
@@ -1052,6 +1086,145 @@ func _refresh_hotkey_page(note: String) -> void:
 			button.text = HotkeyBindings.key_name(HotkeyBindings.key_for(String(action)))
 
 
+# --- Quest window (QUESTS_FACTION_REP, Matt 2027-01-01) --------------
+# Clicking a quest alert opens this centred window: requirements,
+# time to complete, reputation effects, reward choices, and a
+# Decline option whose hover tooltip shows the reputation malus.
+# Reward buttons are listed from the offer on and enabled when
+# the quest completes (choice at completion).
+
+func _build_quest_window() -> void:
+	_quest_panel = PanelContainer.new()
+	_quest_panel.add_theme_stylebox_override("panel", _panel_style(
+		Color(0.05, 0.06, 0.09, 0.95), PANEL_BORDER))
+	_quest_panel.anchor_left = 0.5
+	_quest_panel.anchor_top = 0.5
+	_quest_panel.anchor_right = 0.5
+	_quest_panel.anchor_bottom = 0.5
+	_quest_panel.offset_left = -300.0
+	_quest_panel.offset_right = 300.0
+	_quest_panel.offset_top = -280.0
+	_quest_panel.offset_bottom = 280.0
+	_quest_panel.visible = false
+	add_child(_quest_panel)
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 18)
+	margin.add_theme_constant_override("margin_right", 18)
+	margin.add_theme_constant_override("margin_top", 14)
+	margin.add_theme_constant_override("margin_bottom", 14)
+	_quest_panel.add_child(margin)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", 8)
+	margin.add_child(root)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 8)
+	root.add_child(header)
+	_quest_icon = TextureRect.new()
+	_quest_icon.custom_minimum_size = Vector2(28, 28)
+	_quest_icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_quest_icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_quest_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(_quest_icon)
+	_quest_title = _label(header, "Quest", 17, VALUE_COLOR)
+	var header_spacer := Control.new()
+	header_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header_spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	header.add_child(header_spacer)
+	_button(header, "X", _close_quest_window)
+	_quest_faction = _quest_wrap_label(root, 13, SUB_COLOR)
+	_quest_objective = _quest_wrap_label(root, 14, VALUE_COLOR)
+	_quest_time = _quest_wrap_label(root, 13, SUB_COLOR)
+	_label(root, "Reputation effects", 14, VALUE_COLOR)
+	_quest_rep_effects = _quest_wrap_label(root, 13, SUB_COLOR)
+	_label(root, "Reward choices (choose one on completion)", 14, VALUE_COLOR)
+	for choice in ["cash", "reputation", "applicant", "discount"]:
+		var reward_button := _button(root, choice, _on_quest_reward.bind(choice))
+		reward_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		_quest_reward_buttons[choice] = reward_button
+	var quest_actions := HBoxContainer.new()
+	quest_actions.add_theme_constant_override("separation", 8)
+	root.add_child(quest_actions)
+	_quest_accept_button = _button(quest_actions, "Accept quest", _on_quest_accept)
+	_quest_decline_button = _button(quest_actions, "Decline", _on_quest_decline)
+	_quest_abandon_button = _button(quest_actions, "Abandon quest", _on_quest_abandon)
+	_button(quest_actions, "Close", _close_quest_window)
+
+
+func _quest_wrap_label(parent: Container, size: int, color: Color) -> Label:
+	var label := _label(parent, "", size, color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return label
+
+
+func _open_quest_window(quest_id: int) -> void:
+	_quest_id = quest_id
+	_quest_panel.visible = true
+	_refresh_quest_window()
+
+
+func _close_quest_window() -> void:
+	_quest_panel.visible = false
+	_quest_id = 0
+
+
+func _refresh_quest_window() -> void:
+	if _main == null or _quest_id <= 0:
+		_close_quest_window()
+		return
+	var payload: Dictionary = _main.get_quest_window(_quest_id)
+	if payload.is_empty():
+		_close_quest_window()
+		return
+	var faction: int = int(payload["faction"])
+	_quest_icon.texture = FACTION_ICONS[faction]
+	_quest_title.text = "%s (%s)" % [String(payload["title"]), String(payload["rarity"])]
+	_quest_faction.text = "%s — reputation %d (%s)" % [
+		String(payload["faction_name"]), int(round(float(payload["rep"]))),
+		String(payload["standing"])]
+	_quest_objective.text = String(payload["objective"])
+	_quest_time.text = String(payload["time_text"])
+	_quest_rep_effects.text = String(payload["rep_effects"])
+	var state: String = String(payload["state"])
+	(_quest_reward_buttons["cash"] as Button).text = "Cash: %dcr" % int(payload["cash"])
+	(_quest_reward_buttons["reputation"] as Button).text = "Reputation: +%d %s" % [
+		int(payload["rep_reward"]), String(payload["faction_name"])]
+	(_quest_reward_buttons["applicant"] as Button).text = String(payload["applicant_text"])
+	(_quest_reward_buttons["discount"] as Button).text = String(payload["discount_text"])
+	for choice in _quest_reward_buttons:
+		(_quest_reward_buttons[choice] as Button).disabled = state != "reward"
+	_quest_accept_button.visible = state == "offer"
+	_quest_decline_button.visible = state == "offer"
+	_quest_decline_button.tooltip_text = String(payload["decline_tooltip"])
+	_quest_abandon_button.visible = state == "active"
+	_quest_abandon_button.tooltip_text = String(payload["abandon_tooltip"])
+
+
+func _on_quest_accept() -> void:
+	if _main != null:
+		_main.accept_quest(_quest_id)
+	_refresh_quest_window()
+
+
+func _on_quest_decline() -> void:
+	if _main != null:
+		_main.decline_quest(_quest_id)
+	_close_quest_window()
+
+
+func _on_quest_abandon() -> void:
+	if _main != null:
+		_main.abandon_quest(_quest_id)
+	_close_quest_window()
+
+
+func _on_quest_reward(choice: String) -> void:
+	if _main != null and bool(_main.claim_quest_reward(_quest_id, choice)):
+		_close_quest_window()
+	else:
+		_refresh_quest_window()
+
+
 # --- Ledger panel ----------------------------------------------------
 #
 # Ledger button under Menu (Matt, 2026-12-18): totals panel,
@@ -1098,6 +1271,7 @@ const LEDGER_ROWS := [
 	["Fuel", "earn_fuel", 1],
 	["Tips", "earn_tips", 1],
 	["Raider Bounty", "earn_bounty", 1],
+	["Quests", "earn_quests", 1],
 	["section", "Expenses"],
 	["Total", "expense_total", 1],
 	["Wages", "expense_wages", 1],
@@ -1145,6 +1319,15 @@ const LEDGER_ROWS := [
 	["Bots purchased", "bots_purchased", 0],
 	["Services stolen", "services_stolen", 0],
 	["Machines repaired", "machines_repaired", 0],
+	["section", "Factions"],
+	["Outer Fleet", "faction_0", 1],
+	["Rim Confederacy", "faction_1", 1],
+	["Symber Corporation", "faction_2", 1],
+	["Tiankong Zhi Ren", "faction_3", 1],
+	["Quests completed", "quests_completed", 1],
+	["Quests failed", "quests_failed", 1],
+	["Quests declined/expired", "quests_declined", 1],
+	["Licence discount", "licence_discount", 1],
 ]
 
 

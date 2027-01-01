@@ -57,6 +57,7 @@ extends Agent
 ## trapped (trying to leave for 45s without reaching an airlock).
 
 signal departed(guest: Guest)
+signal died(guest: Guest)  # QUESTS_FACTION_REP: faction death rep + quest outcome, once at death (Main still prunes/alerts the corpse later)
 signal paid(amount: int, guest: Guest, category: String)  # ledger category: dining/entertainment/lodging/medical
 signal service_completed(category: String, stolen: bool)  # a completed guest service, paid or not (ledger counters)
 signal cat_petted
@@ -460,6 +461,10 @@ const VIP_WALLET_MAX := 450
 
 var guest_id := -1
 var faction: int = Faction.OUTER_FLEET  # rolled in setup(); one of the four guest factions
+var faction_rep_snapshot := 0.0  # QUESTS_FACTION_REP: faction rep at arrival; scales discrete negative satisfaction only
+var quest_id := 0  # QUESTS_FACTION_REP: 0 = ordinary guest, otherwise the quest that brought them
+var quest_role := ""
+var free_service := false  # charity guests: services cost nothing and are never stolen
 var archetype: int = Archetype.TRADER
 var purpose: int = Purpose.DINER
 var satisfaction := 50.0
@@ -595,7 +600,7 @@ func _trait_chance(personality: int) -> float:
 ## Monk pays nothing; a broke Thief steals. Budget for facility
 ## search: effectively unlimited in both cases.
 func _payment_budget() -> int:
-	if has_trait(Trait.MONK):
+	if free_service or has_trait(Trait.MONK):
 		return 999999
 	if has_trait(Trait.THIEF) and credits <= 0:
 		return 999999
@@ -603,7 +608,7 @@ func _payment_budget() -> int:
 
 
 func _is_stolen_use(price: int) -> bool:
-	return has_trait(Trait.THIEF) and not has_trait(Trait.MONK) and price > 0 and credits < price
+	return not free_service and has_trait(Trait.THIEF) and not has_trait(Trait.MONK) and price > 0 and credits < price
 
 
 ## Guests path only through air: no staff doors, no vacuum.
@@ -631,7 +636,7 @@ func _path_color() -> Color:
 	return Color(0.6, 0.9, 1.0, 0.5)
 
 
-func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReservations, id: int, guest_archetype: int = Archetype.TRADER, guest_purpose: int = Purpose.DINER, shuttle_system = null, power_system = null, food_system = null, medical_system = null, fixture_brightness: Callable = Callable()) -> void:
+func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReservations, id: int, guest_archetype: int = Archetype.TRADER, guest_purpose: int = Purpose.DINER, shuttle_system = null, power_system = null, food_system = null, medical_system = null, fixture_brightness: Callable = Callable(), options: Dictionary = {}) -> void:
 	_grid = station_grid
 	_rooms = room_map
 	_reservations = reservations
@@ -653,12 +658,20 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 	# normally" from Main) is derived from the wallet band; the
 	# archetype is not a free choice any more. A VIP keeps its
 	# own wallet and weights.
-	# Faction first (Matt, 2026-12-30): uniform over the four
-	# guest factions, and it weights the personality rolls below.
-	# Registered with the opinion store so guest pairs start at
-	# their factions' relation offset (FACTION_OPINION_OFFSETS
-	# in agent.gd); staff/trader carry no faction.
-	faction = randi() % GUEST_FACTION_COUNT
+	# Faction first (Matt, 2026-12-30): it weights the personality
+	# rolls below. QUESTS_FACTION_REP: Main rolls it weighted by
+	# faction reputation (or forces it for quest guests) and passes
+	# the arrival rep snapshot; direct setup (tests) falls back to
+	# uniform. Registered with the opinion store so guest pairs
+	# start at their factions' relation offset
+	# (FACTION_OPINION_OFFSETS in agent.gd); staff/trader carry
+	# no faction.
+	faction = int(options.get("faction", randi() % GUEST_FACTION_COUNT))
+	faction = clampi(faction, 0, GUEST_FACTION_COUNT - 1)
+	faction_rep_snapshot = float(options.get("faction_rep", 0.0))
+	quest_id = int(options.get("quest_id", 0))
+	quest_role = String(options.get("quest_role", ""))
+	free_service = bool(options.get("free_service", false))
 	register_opinion_faction(guest_id, faction)
 	_traits.clear()
 	for personality in TRAIT_CHANCES:
@@ -671,6 +684,16 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 	if _traits.size() > MAX_TRAITS:
 		_traits.shuffle()
 		_traits.resize(MAX_TRAITS)
+	# Quest guests can arrive with a required personality (the
+	# wounded gunslingers of Provide Backup): forced traits are
+	# guaranteed, trimming rolled traits to keep the cap.
+	var forced_traits: Array = options.get("traits", [])
+	for forced in forced_traits:
+		var personality: int = int(forced)
+		if not _traits.has(personality):
+			if _traits.size() >= MAX_TRAITS:
+				_traits.remove_at(_traits.size() - 1)
+			_traits.append(personality)
 	var pparams: Dictionary = PURPOSE_PARAMS[purpose]
 	if archetype == Archetype.VIP:
 		credits = randi_range(VIP_WALLET_MIN, VIP_WALLET_MAX)
@@ -691,6 +714,8 @@ func setup(station_grid: StationGrid, room_map: RoomMap, reservations: PoiReserv
 		credits *= 2
 	if has_trait(Trait.MONK):
 		credits = 0
+	if options.has("wallet"):
+		credits = maxi(0, int(options["wallet"]))
 	var params: Dictionary = ARCHETYPE_PARAMS[archetype]
 	_comfort = params["comfort"]
 	_sensitivity = params["sensitivity"]
@@ -834,6 +859,15 @@ func spawn_at(cell: Vector2i, stay_override: float = -1.0) -> void:
 
 func stay_seconds_left() -> float:
 	return maxf(0.0, _stay_timer)
+
+
+## QUESTS_FACTION_REP: the quest that brought this guest is over
+## (protected long enough / raiders beaten), so they head home.
+func force_depart() -> void:
+	if state == State.DEAD or state == State.DEPARTING or state == State.LEAVING:
+		return
+	_stay_timer = 0.0
+	_start_departing()
 
 
 func time_here_seconds() -> float:
@@ -1582,8 +1616,37 @@ func _use_sat_label() -> String:
 ## into separately-labelled entries ({"label", "amount"} dicts
 ## summing to `amount`): a meal and its room bonus read as two
 ## RimWorld thoughts, but satisfaction still moves once.
+## QUESTS_FACTION_REP: discrete negative events scale by the
+## arrival faction-rep snapshot (1 - rep/200). Ambient drains
+## (low need, staff presence, noise, mood, light sleeper, rat)
+## deliberately do not: scaling a continuous drain would spiral.
+## Positive changes never scale.
+func _faction_scaled_amount(amount: float, reason: String) -> float:
+	if amount >= 0.0:
+		return amount
+	if reason in [SAT_REASON_STAFF, SAT_REASON_NOISE, SAT_REASON_MOOD,
+			SAT_REASON_LIGHT_SLEEPER, SAT_REASON_RAT, SAT_REASON_LOW_NEED,
+			SAT_REASON_SOCIALITE, SAT_REASON_GREENHOUSE]:
+		return amount
+	return amount * QuestSystem.negative_satisfaction_multiplier(faction_rep_snapshot)
+
+
 func _add_satisfaction(amount: float, reason: String, label: String = "", components: Array = []) -> void:
-	var scaled: float = amount * _sensitivity
+	# Scale negative components individually: a meal (+18) in a
+	# multi-purpose room (-5) is a positive net change with a
+	# discrete negative part, and only that part scales.
+	var adjusted_components: Array = []
+	var adjusted_amount := amount
+	if components.is_empty():
+		adjusted_amount = _faction_scaled_amount(amount, reason)
+	else:
+		adjusted_amount = 0.0
+		for component in components:
+			var entry: Dictionary = component
+			var adjusted := _faction_scaled_amount(float(entry["amount"]), reason)
+			adjusted_components.append({"label": String(entry["label"]), "amount": adjusted})
+			adjusted_amount += adjusted
+	var scaled: float = adjusted_amount * _sensitivity
 	var before := satisfaction
 	satisfaction = clampf(satisfaction + scaled, 0.0, 100.0)
 	# Ledger entries: one per component when the caller split
@@ -1591,10 +1654,10 @@ func _add_satisfaction(amount: float, reason: String, label: String = "", compon
 	# change under its label. Satisfaction itself moved once,
 	# above, so splitting entries cannot change the total or
 	# the clamp behaviour.
-	if components.is_empty():
+	if adjusted_components.is_empty():
 		_record_sat_entry(label if not label.is_empty() else reason, scaled)
 	else:
-		for component in components:
+		for component in adjusted_components:
 			var entry: Dictionary = component
 			_record_sat_entry(String(entry["label"]), float(entry["amount"]) * _sensitivity)
 	# Renowned Hotel bookkeeping: remember what unavailable
@@ -1786,7 +1849,10 @@ func _tick_air_and_health(delta: float) -> void:
 
 
 func _die(reason: String) -> void:
+	if state == State.DEAD:
+		return
 	state = State.DEAD
+	died.emit(self)
 	_path.clear()
 	thought = reason
 	_stop_chat()  # dying ends any chat
@@ -2151,7 +2217,7 @@ func _try_medical_bed() -> bool:
 ## need that currently needs filling. Used in _decide(): a guest who
 ## cannot afford anything wanders instead of standing around.
 func _can_afford_any_needed_facility() -> bool:
-	if has_trait(Trait.MONK) or (has_trait(Trait.THIEF) and credits <= 0):
+	if free_service or has_trait(Trait.MONK) or (has_trait(Trait.THIEF) and credits <= 0):
 		return true
 	for need_entry in _needs_by_urgency():
 		var need_name: String = need_entry[0]
@@ -3231,7 +3297,7 @@ func _start_using() -> void:
 	# (and pays) separately. The search already checked the
 	# guest can afford the price; if the wallet no longer covers
 	# it, re-decide instead of sleeping for free.
-	if has_trait(Trait.MONK):
+	if free_service or has_trait(Trait.MONK):
 		_use_price = 0
 	if not _thief_catch_check(_use_price):
 		_release_all_claims()
@@ -3530,7 +3596,7 @@ func finish_game() -> void:
 	if state != State.USING:
 		return
 	_game_started = false
-	var price := 0 if has_trait(Trait.MONK) else _use_price
+	var price := 0 if (free_service or has_trait(Trait.MONK)) else _use_price
 	var machine := _use_machine
 	var anchor := _target_cell
 	if not _thief_catch_check(price):
