@@ -1647,24 +1647,60 @@ func _try_spend(cost: int, what: String) -> bool:
 	return false
 
 
-## PAID_WALL_ATTACHMENT_GUARD (Matt, 2026-12-31): converting a
-## wall (window/reinforced/door/vent, or painting floor over it)
-## destroys paid decor, a mounted wall light and the polished
-## finish in set_tile, silently and with no refund. Block the
-## conversion instead and say why; erasing the attachment first
-## refunds half, which is the player's choice to make. A vent
-## keeps the polished finish, so it passes include_polished=false.
-func _wall_attachment_blocked(cell: Vector2i, include_polished: bool = true) -> bool:
-	if not grid.has_paid_wall_attachment(cell, include_polished):
-		return false
-	build_note.emit("That wall has paid decor, a light or a finish on it — erase that first (half refund)")
-	return true
+## PAID_WALL_ATTACHMENT_AUTO_ERASE (Matt, 2026-12-31): converting
+## a wall (window/reinforced/door/vent, or painting floor over it)
+## auto-erases paid decor, a mounted wall light and the polished
+## finish at half refund instead of blocking the conversion. The
+## caller charges for the conversion first, so an unaffordable
+## click destroys nothing, then calls this before ordering the
+## blueprint: the attachments come down at order time, not when
+## staff finish, so set_tile can never destroy them silently.
+## A vent keeps the polished finish (include_polished=false),
+## matching set_tile. A still-pending wall-light order mounting
+## on the wall is cancelled for a full refund instead: nothing
+## was built yet, the same rule as erasing a blueprint. Returns
+## the total credits handed back, for the build note.
+func _auto_erase_wall_attachments(cell: Vector2i, include_polished: bool = true) -> int:
+	var refunded := 0
+	if grid.has_decor(cell):
+		var decor_anchor := grid.decor_anchor_for(cell)
+		var decor_kind := int(grid.decor_at(decor_anchor).get("kind", StationGrid.Decor.NONE))
+		if decor_kind == StationGrid.Decor.CLOCK:
+			refunded += _refund_amount(CLOCK_COST)
+		elif decor_kind == StationGrid.Decor.POSTER:
+			refunded += _refund_amount(POSTER_COST)
+		elif decor_kind == StationGrid.Decor.BARSIGN:
+			refunded += _refund_amount(BARSIGN_COST)
+		grid.remove_decor(cell)  # either tile takes the whole sign
+	for dir in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var n: Vector2i = cell + dir
+		if grid.has_wall_light(n) and grid.wall_light_wall_cell(n) == cell:
+			refunded += _refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
+			grid.remove_wall_light(n)
+		if grid.has_blueprint(n):
+			var bp_anchor := grid.blueprint_anchor_for(n)
+			if bp_anchor == n:
+				var bp: Dictionary = grid.blueprint_at(bp_anchor)
+				var dirs := [Vector2i.UP, Vector2i.RIGHT, Vector2i.DOWN, Vector2i.LEFT]
+				var facing := int(bp.get("facing", StationGrid.Facing.EAST))
+				var mount_cell: Vector2i = n + dirs[facing] if facing >= 0 and facing < 4 else n
+				if int(bp.get("machine", StationGrid.Machine.NONE)) == StationGrid.Machine.WALL_LIGHT and facing >= 0 and facing < 4 and mount_cell == cell:
+					var bp_cost := int(bp.get("cost", 0))
+					if bp_cost > 0 and _give_refund.is_valid():
+						_give_refund.call(bp_cost)
+					refunded += bp_cost
+					grid.remove_blueprint(bp_anchor)
+	if include_polished and grid.get_wall_variant(cell) == StationGrid.WallVariant.POLISHED:
+		refunded += _refund_amount(POLISHED_WALL_COST)
+		grid.set_wall_variant(cell, StationGrid.WallVariant.NONE)
+	return refunded
 
 
-func _refund_amount(cost: int) -> void:
+func _refund_amount(cost: int) -> int:
 	var amount := int(cost * REFUND_FRACTION)
 	if amount > 0 and _give_refund.is_valid():
 		_give_refund.call(amount)
+	return amount
 
 
 ## Paint one tile, charging its price first. No charge when the tile
@@ -1689,19 +1725,23 @@ func _paint_tile(cell: Vector2i, tile: int) -> void:
 		return
 	if grid.has_blueprint(cell):
 		return
-	if grid.get_tile(cell) == StationGrid.Tile.WALL and tile != StationGrid.Tile.WALL and _wall_attachment_blocked(cell):
+	var what := String(StationGrid.Tile.keys()[tile]).capitalize()
+	if not _try_spend(TILE_COST[tile], what):
 		return
+	var attachment_refund := 0
+	if grid.get_tile(cell) == StationGrid.Tile.WALL and tile != StationGrid.Tile.WALL:
+		attachment_refund = _auto_erase_wall_attachments(cell)
 	if tile != StationGrid.Tile.FLOOR and grid.get_machine(cell) != StationGrid.Machine.NONE:
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
 		grid.remove_machine(cell)
 	if tile != StationGrid.Tile.FLOOR and grid.has_wall_light(cell):
 		_refund_amount(MACHINE_COST[StationGrid.Machine.WALL_LIGHT])
 		grid.remove_wall_light(cell)
-	var what := String(StationGrid.Tile.keys()[tile]).capitalize()
-	if not _try_spend(TILE_COST[tile], what):
-		return
 	if grid.place_blueprint(cell, tile, StationGrid.Machine.NONE, TILE_COST[tile]):
-		build_note.emit("%s ordered — a staff member will build it" % what)
+		if attachment_refund > 0:
+			build_note.emit("%s ordered — paid wall attachments auto-erased (%dcr back); a staff member will build it" % [what, attachment_refund])
+		else:
+			build_note.emit("%s ordered — a staff member will build it" % what)
 
 
 ## Order a floor variant (a finish) on a tile. It requires a plain
@@ -1935,14 +1975,16 @@ func _place_window(cell: Vector2i) -> void:
 	if not has_space or not has_floor:
 		build_note.emit("Windows go in external walls (space on one side, a room on the other)")
 		return
-	if _wall_attachment_blocked(cell):
-		return
 	if grid.has_blueprint(cell):
 		return
 	if not _try_spend(WINDOW_COST, "Window"):
 		return
+	var attachment_refund := _auto_erase_wall_attachments(cell)
 	if grid.place_blueprint(cell, StationGrid.Tile.WINDOW, StationGrid.Machine.NONE, WINDOW_COST):
-		build_note.emit("Window ordered — a staff member will build it")
+		if attachment_refund > 0:
+			build_note.emit("Window ordered — paid wall attachments auto-erased (%dcr back); a staff member will build it" % attachment_refund)
+		else:
+			build_note.emit("Window ordered — a staff member will build it")
 
 
 ## Convert an external wall or a plain window into a reinforced
@@ -1972,14 +2014,16 @@ func _place_reinforced_window(cell: Vector2i) -> void:
 	if not has_space or not has_floor:
 		build_note.emit("Reinforced windows go in external walls (space on one side, a room on the other)")
 		return
-	if _wall_attachment_blocked(cell):
-		return
 	if grid.has_blueprint(cell):
 		return
 	if not _try_spend(REINFORCED_WINDOW_COST, "Reinforced window"):
 		return
+	var attachment_refund := _auto_erase_wall_attachments(cell)
 	if grid.place_blueprint(cell, StationGrid.Tile.WINDOW, StationGrid.Machine.NONE, REINFORCED_WINDOW_COST, StationGrid.Facing.EAST, StationGrid.FloorVariant.NONE, StationGrid.WallVariant.REINFORCED_WINDOW):
-		build_note.emit("Reinforced window ordered — a staff member will build it")
+		if attachment_refund > 0:
+			build_note.emit("Reinforced window ordered — paid wall attachments auto-erased (%dcr back); a staff member will build it" % attachment_refund)
+		else:
+			build_note.emit("Reinforced window ordered — a staff member will build it")
 
 
 ## Convert an existing wall into a vent, charging the grille
@@ -1994,12 +2038,11 @@ func _place_vent(cell: Vector2i) -> void:
 		return
 	if grid.get_tile(cell) != StationGrid.Tile.WALL:
 		return
-	if _wall_attachment_blocked(cell, false):
-		return
 	if grid.has_blueprint(cell):
 		return
 	if not _try_spend(VENT_COST, "Vent"):
 		return
+	var attachment_refund := _auto_erase_wall_attachments(cell, false)
 	if grid.place_blueprint(cell, StationGrid.Tile.VENT, StationGrid.Machine.NONE, VENT_COST):
 		var vents_space := false
 		for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -2007,8 +2050,12 @@ func _place_vent(cell: Vector2i) -> void:
 			if grid.in_bounds(n) and grid.get_tile(n) == StationGrid.Tile.SPACE:
 				vents_space = true
 				break
-		if vents_space:
+		if vents_space and attachment_refund > 0:
+			build_note.emit("Vent ordered — paid wall attachments auto-erased (%dcr back); note: this vents the room to space" % attachment_refund)
+		elif vents_space:
 			build_note.emit("Vent ordered — note: this vents the room to space")
+		elif attachment_refund > 0:
+			build_note.emit("Vent ordered — paid wall attachments auto-erased (%dcr back); a staff member will build it" % attachment_refund)
 		else:
 			build_note.emit("Vent ordered — a staff member will build it")
 
@@ -2549,15 +2596,11 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 				return false
 			if grid.get_tile(anchor) == tile:
 				return false
-			if grid.get_tile(anchor) == StationGrid.Tile.WALL and tile != StationGrid.Tile.WALL and grid.has_paid_wall_attachment(anchor):
-				return false
 			return not grid.has_blueprint(anchor)
 		Tool.DOOR, Tool.STAFF_DOOR:
 			if not grid.in_bounds(anchor):
 				return false
 			if grid.get_tile(anchor) != StationGrid.Tile.WALL:
-				return false
-			if grid.has_paid_wall_attachment(anchor):
 				return false
 			return not grid.has_blueprint(anchor)
 		Tool.WINDOW:
@@ -2566,8 +2609,6 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			if grid.get_tile(anchor) != StationGrid.Tile.WALL:
 				return false
 			if grid.has_blueprint(anchor):
-				return false
-			if grid.has_paid_wall_attachment(anchor):
 				return false
 			var has_space := false
 			var has_floor := false
@@ -2591,8 +2632,6 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 				return false
 			if grid.has_blueprint(anchor):
 				return false
-			if grid.has_paid_wall_attachment(anchor):
-				return false
 			var r_space := false
 			var r_floor := false
 			for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -2609,8 +2648,6 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			if not grid.in_bounds(anchor):
 				return false
 			if grid.get_tile(anchor) != StationGrid.Tile.WALL:
-				return false
-			if grid.has_paid_wall_attachment(anchor, false):
 				return false
 			return not grid.has_blueprint(anchor)
 		Tool.CHECKERED_FLOOR, Tool.CARPETED_FLOOR, Tool.CASINO_FLOOR, Tool.LAMINATED_FLOOR, Tool.REINFORCED_FLOOR:
