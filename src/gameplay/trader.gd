@@ -381,8 +381,11 @@ func _decide() -> void:
 	if not _can_afford_any_needed_facility():
 		_release_all_claims()
 		_start_wander()
-		if state == State.WANDER:
-			if not thought.begins_with("Can't afford"):
+		# WANDER_DIVERSION_NOT_BLOCKED: coffee/hygiene diversion
+		# (TO_FACILITY/USING) is success, not a fallthrough into
+		# _release_all_claims dropping the claim just taken.
+		if state == State.WANDER or state == State.TO_FACILITY or state == State.USING:
+			if state == State.WANDER and not thought.begins_with("Can't afford"):
 				thought = "Can't afford anything else"
 			status_changed.emit()
 			return
@@ -1802,11 +1805,11 @@ func _step_off_poi() -> bool:
 		thought = "Stepping aside..."
 		status_changed.emit()
 		return true
-	if state == State.TO_FACILITY:
-		# _start_wander sent the agent to wash (hygiene): they are
-		# leaving the POI, which is the point of stepping off, so
-		# this counts as a step-off even though no _decide_on_arrival
-		# is set — arriving at the toilet starts the use, not a pause.
+	if state == State.TO_FACILITY or state == State.USING:
+		# _start_wander sent the agent to wash (hygiene) or seated
+		# them at coffee at once (USING): leaving the POI or
+		# legitimately using the seat counts as a step-off
+		# (WANDER_DIVERSION_NOT_BLOCKED).
 		return true
 	return false
 

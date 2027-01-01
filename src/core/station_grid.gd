@@ -1108,7 +1108,10 @@ func wall_light_valid_facings(cell: Vector2i) -> Array[int]:
 	for i in range(4):
 		# Decor reserves its wall tile: a light rendering on
 		# that tile would overlap the poster/sign (Matt).
-		if get_tile(cell + dirs[i]) == Tile.WALL and not _decor_cells.has(cell + dirs[i]):
+		# A wall with a pending conversion (window/door/vent order)
+		# is not a mount either: the light would be destroyed when
+		# the conversion lands (PAID_WALL_ATTACHMENT_GUARD).
+		if get_tile(cell + dirs[i]) == Tile.WALL and not _decor_cells.has(cell + dirs[i]) and not has_blueprint(cell + dirs[i]):
 			out.append(i)
 	return out
 
@@ -1556,6 +1559,23 @@ func wall_light_renders_on(c: Vector2i) -> bool:
 		if _wall_lights.has(n) and wall_light_wall_cell(n) == c:
 			return true
 	return false
+
+
+## PAID_WALL_ATTACHMENT_GUARD (Matt, 2026-12-31): true when a
+## paid attachment lives on wall tile `c` — decor (poster/clock/
+## bar sign, either tile of a sign), a wall light rendering on
+## it, or (unless excluded) a polished finish. Converting the
+## wall (window/door/vent/floor) destroys all three in set_tile
+## with no refund, so the view blocks the conversion instead:
+## erase the attachment first for its half refund. A vent keeps
+## the polished finish, so vent conversion passes
+## include_polished=false.
+func has_paid_wall_attachment(c: Vector2i, include_polished: bool = true) -> bool:
+	if _decor_cells.has(c):
+		return true
+	if wall_light_renders_on(c):
+		return true
+	return include_polished and get_wall_variant(c) == WallVariant.POLISHED
 
 
 func wall_light_on(c: Vector2i) -> bool:

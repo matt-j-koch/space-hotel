@@ -2027,12 +2027,23 @@ func _decide() -> void:
 		_no_service_thought = thought
 		# Still in the idle pause of the wander/idle cycle: stay
 		# put (stepping off a POI/seat first) instead of bouncing.
-		if _no_service_idle_timer > 0.0 and not _step_off_poi() and _wait_no_service_idle():
-			return
+		if _no_service_idle_timer > 0.0:
+			# Stepping off starts its own wander/use; returning here
+			# keeps _start_wander below from re-rolling over it.
+			if _step_off_poi() or _wait_no_service_idle():
+				return
 		_start_wander()
-		if state == State.WANDER:
-			_no_service_wander = true
-			thought = _no_service_thought
+		# WANDER_DIVERSION_NOT_BLOCKED: _start_wander may divert to
+		# coffee/hygiene (TO_FACILITY, or USING at once when already
+		# seated) instead of wandering. That is a successful outcome
+		# for a broke guest, not a fallthrough: accepting only WANDER
+		# sent them into _penalize_no_facility (-5, contradicting
+		# no-penalty-for-broke) and _release_all_claims dropped the
+		# coffee/toilet claim just taken (cup consumed, no buff).
+		if state == State.WANDER or state == State.TO_FACILITY or state == State.USING:
+			if state == State.WANDER:
+				_no_service_wander = true
+				thought = _no_service_thought
 			status_changed.emit()
 			return
 	_penalize_no_facility(first_need, first_need_closed)
@@ -2071,7 +2082,11 @@ func _decide() -> void:
 	if _wait_no_service_idle():
 		return
 	_start_wander()
-	if state == State.WANDER or state == State.TO_FACILITY:
+	# USING too (WANDER_DIVERSION_NOT_BLOCKED): a blocked guest
+	# already seated at a coffee table starts drinking inside
+	# _start_wander; overwriting that to IDLE below cancelled the
+	# cup with no buff while still holding the claim.
+	if state == State.WANDER or state == State.TO_FACILITY or state == State.USING:
 		thought = blocked_thought
 		if state == State.WANDER:
 			_no_service_wander = true
@@ -2835,11 +2850,13 @@ func _step_off_poi() -> bool:
 		thought = "Stepping aside..."
 		status_changed.emit()
 		return true
-	if state == State.TO_FACILITY:
-		# _start_wander sent the agent to wash (hygiene): they are
-		# leaving the POI, which is the point of stepping off, so
-		# this counts as a step-off even though no _decide_on_arrival
-		# is set — arriving at the toilet starts the use, not a pause.
+	if state == State.TO_FACILITY or state == State.USING:
+		# _start_wander sent the agent to wash (hygiene) or seated
+		# them at coffee at once (USING): they are leaving the POI
+		# or legitimately using the seat, which is the point of
+		# stepping off, so this counts as a step-off even though no
+		# _decide_on_arrival is set — arriving at the toilet starts
+		# the use, not a pause (WANDER_DIVERSION_NOT_BLOCKED).
 		return true
 	return false
 

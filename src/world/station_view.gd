@@ -1647,6 +1647,20 @@ func _try_spend(cost: int, what: String) -> bool:
 	return false
 
 
+## PAID_WALL_ATTACHMENT_GUARD (Matt, 2026-12-31): converting a
+## wall (window/reinforced/door/vent, or painting floor over it)
+## destroys paid decor, a mounted wall light and the polished
+## finish in set_tile, silently and with no refund. Block the
+## conversion instead and say why; erasing the attachment first
+## refunds half, which is the player's choice to make. A vent
+## keeps the polished finish, so it passes include_polished=false.
+func _wall_attachment_blocked(cell: Vector2i, include_polished: bool = true) -> bool:
+	if not grid.has_paid_wall_attachment(cell, include_polished):
+		return false
+	build_note.emit("That wall has paid decor, a light or a finish on it — erase that first (half refund)")
+	return true
+
+
 func _refund_amount(cost: int) -> void:
 	var amount := int(cost * REFUND_FRACTION)
 	if amount > 0 and _give_refund.is_valid():
@@ -1674,6 +1688,8 @@ func _paint_tile(cell: Vector2i, tile: int) -> void:
 	if grid.get_tile(cell) == tile:
 		return
 	if grid.has_blueprint(cell):
+		return
+	if grid.get_tile(cell) == StationGrid.Tile.WALL and tile != StationGrid.Tile.WALL and _wall_attachment_blocked(cell):
 		return
 	if tile != StationGrid.Tile.FLOOR and grid.get_machine(cell) != StationGrid.Machine.NONE:
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
@@ -1919,6 +1935,8 @@ func _place_window(cell: Vector2i) -> void:
 	if not has_space or not has_floor:
 		build_note.emit("Windows go in external walls (space on one side, a room on the other)")
 		return
+	if _wall_attachment_blocked(cell):
+		return
 	if grid.has_blueprint(cell):
 		return
 	if not _try_spend(WINDOW_COST, "Window"):
@@ -1954,6 +1972,8 @@ func _place_reinforced_window(cell: Vector2i) -> void:
 	if not has_space or not has_floor:
 		build_note.emit("Reinforced windows go in external walls (space on one side, a room on the other)")
 		return
+	if _wall_attachment_blocked(cell):
+		return
 	if grid.has_blueprint(cell):
 		return
 	if not _try_spend(REINFORCED_WINDOW_COST, "Reinforced window"):
@@ -1973,6 +1993,8 @@ func _place_vent(cell: Vector2i) -> void:
 	if not grid.in_bounds(cell):
 		return
 	if grid.get_tile(cell) != StationGrid.Tile.WALL:
+		return
+	if _wall_attachment_blocked(cell, false):
 		return
 	if grid.has_blueprint(cell):
 		return
@@ -2090,7 +2112,13 @@ func _erase(cell: Vector2i) -> void:
 		return  # bare light: sprite-erase it first, floor stays
 	else:
 		var tile := grid.get_tile(cell)
-		if tile == StationGrid.Tile.WINDOW and grid.get_wall_variant(cell) == StationGrid.WallVariant.REINFORCED_WINDOW:
+		if tile == StationGrid.Tile.WALL and grid.wall_light_renders_on(cell):
+			build_note.emit("Erase the wall light first (click its sprite) — it refunds half")
+			return
+		if tile == StationGrid.Tile.WALL and grid.get_wall_variant(cell) == StationGrid.WallVariant.POLISHED:
+			_refund_amount(POLISHED_WALL_COST)  # peel the finish before the wall
+			grid.set_wall_variant(cell, StationGrid.WallVariant.NONE)
+		elif tile == StationGrid.Tile.WINDOW and grid.get_wall_variant(cell) == StationGrid.WallVariant.REINFORCED_WINDOW:
 			_refund_amount(REINFORCED_WINDOW_COST)  # peel to a plain window
 			grid.set_wall_variant(cell, StationGrid.WallVariant.NONE)
 		elif tile == StationGrid.Tile.VENT:
@@ -2521,11 +2549,15 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 				return false
 			if grid.get_tile(anchor) == tile:
 				return false
+			if grid.get_tile(anchor) == StationGrid.Tile.WALL and tile != StationGrid.Tile.WALL and grid.has_paid_wall_attachment(anchor):
+				return false
 			return not grid.has_blueprint(anchor)
 		Tool.DOOR, Tool.STAFF_DOOR:
 			if not grid.in_bounds(anchor):
 				return false
 			if grid.get_tile(anchor) != StationGrid.Tile.WALL:
+				return false
+			if grid.has_paid_wall_attachment(anchor):
 				return false
 			return not grid.has_blueprint(anchor)
 		Tool.WINDOW:
@@ -2534,6 +2566,8 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			if grid.get_tile(anchor) != StationGrid.Tile.WALL:
 				return false
 			if grid.has_blueprint(anchor):
+				return false
+			if grid.has_paid_wall_attachment(anchor):
 				return false
 			var has_space := false
 			var has_floor := false
@@ -2557,6 +2591,8 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 				return false
 			if grid.has_blueprint(anchor):
 				return false
+			if grid.has_paid_wall_attachment(anchor):
+				return false
 			var r_space := false
 			var r_floor := false
 			for d in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
@@ -2573,6 +2609,8 @@ func _tool_can_place(anchor: Vector2i) -> bool:
 			if not grid.in_bounds(anchor):
 				return false
 			if grid.get_tile(anchor) != StationGrid.Tile.WALL:
+				return false
+			if grid.has_paid_wall_attachment(anchor, false):
 				return false
 			return not grid.has_blueprint(anchor)
 		Tool.CHECKERED_FLOOR, Tool.CARPETED_FLOOR, Tool.CASINO_FLOOR, Tool.LAMINATED_FLOOR, Tool.REINFORCED_FLOOR:
