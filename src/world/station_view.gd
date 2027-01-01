@@ -1703,10 +1703,38 @@ func _refund_amount(cost: int) -> int:
 	return amount
 
 
+## PAINT_OVER_OVERLAY_HALF_REFUND (Matt, 2027-01-01): painting
+## a wall over a machine removes the whole footprint, so every
+## built surface overlay on any footprint segment (coffee, lamp,
+## candle, nuts) is refunded half before remove_machine erases
+## them. A still-pending overlay order on another segment is
+## cancelled for a full refund instead: nothing was built yet,
+## the same rule as erasing a blueprint. Returns credits back.
+func _refund_surface_overlays_on_machine(cell: Vector2i) -> int:
+	var refunded := 0
+	for segment in grid.machine_footprint_cells(cell):
+		var overlay := grid.surface_overlay_machine(segment)
+		if overlay != StationGrid.Machine.NONE:
+			refunded += _refund_amount(MACHINE_COST[overlay])
+		if grid.has_blueprint(segment):
+			var bp_anchor := grid.blueprint_anchor_for(segment)
+			if bp_anchor == segment:
+				var bp: Dictionary = grid.blueprint_at(bp_anchor)
+				var bp_machine := int(bp.get("machine", StationGrid.Machine.NONE))
+				if bp_machine == StationGrid.Machine.COFFEE or bp_machine == StationGrid.Machine.LAMP or bp_machine == StationGrid.Machine.CANDLE or bp_machine == StationGrid.Machine.NUTS:
+					var bp_cost := int(bp.get("cost", 0))
+					if bp_cost > 0 and _give_refund.is_valid():
+						_give_refund.call(bp_cost)
+					refunded += bp_cost
+					grid.remove_blueprint(bp_anchor)
+	return refunded
+
+
 ## Paint one tile, charging its price first. No charge when the tile
 ## is already that type, out of bounds, or unaffordable. Painting a
 ## wall over a floor tile that holds a machine destroys the machine,
-## so refund half of it first instead of silently losing it. The
+## so refund half of it and half of any surface overlays on its
+## footprint first instead of silently losing them. The
 ## tile does not appear at once: it is ordered as a blueprint, and
 ## a staff member builds it (see station_grid.gd). So the player
 ## pays for the materials now, and the work happens when a staff
@@ -1731,7 +1759,9 @@ func _paint_tile(cell: Vector2i, tile: int) -> void:
 	var attachment_refund := 0
 	if grid.get_tile(cell) == StationGrid.Tile.WALL and tile != StationGrid.Tile.WALL:
 		attachment_refund = _auto_erase_wall_attachments(cell)
+	var overlay_refund := 0
 	if tile != StationGrid.Tile.FLOOR and grid.get_machine(cell) != StationGrid.Machine.NONE:
+		overlay_refund = _refund_surface_overlays_on_machine(cell)
 		_refund_amount(MACHINE_COST[grid.get_machine(cell)])
 		grid.remove_machine(cell)
 	if tile != StationGrid.Tile.FLOOR and grid.has_wall_light(cell):
@@ -1740,6 +1770,8 @@ func _paint_tile(cell: Vector2i, tile: int) -> void:
 	if grid.place_blueprint(cell, tile, StationGrid.Machine.NONE, TILE_COST[tile]):
 		if attachment_refund > 0:
 			build_note.emit("%s ordered — paid wall attachments auto-erased (%dcr back); a staff member will build it" % [what, attachment_refund])
+		elif overlay_refund > 0:
+			build_note.emit("%s ordered — surface overlays auto-erased (%dcr back); a staff member will build it" % [what, overlay_refund])
 		else:
 			build_note.emit("%s ordered — a staff member will build it" % what)
 
