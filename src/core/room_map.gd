@@ -381,7 +381,7 @@ const ROOM_TIERS := {
 	],
 	"Kitchen": [
 		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.VENDING: 1}]]},
-		{"min_size": Vector2i(3, 2), "slots": [[{StationGrid.Machine.VENDING: 2}, {StationGrid.Machine.KITCHEN: 2}]]},
+		{"min_size": Vector2i(3, 2), "slots": [[{StationGrid.Machine.KITCHEN: 2}]]},  # SHEET_DRIFT_KITCHEN_NUTS_2027_01_01: sheet "2 kitchen", vending no longer qualifies (Matt)
 		{"min_size": Vector2i(4, 3), "slots": [[{StationGrid.Machine.KITCHEN: 3, StationGrid.Machine.REFRIGERATOR: 1}, {StationGrid.Machine.GOURMET_KITCHEN: 1, StationGrid.Machine.REFRIGERATOR: 1}]]},
 		{"min_size": Vector2i(6, 4), "slots": [[{StationGrid.Machine.GOURMET_KITCHEN: 4}], [{StationGrid.Machine.REFRIGERATOR: 2}], [{"FULL_CHECKERED": 1}]]},
 	],

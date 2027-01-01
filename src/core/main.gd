@@ -171,8 +171,8 @@ const TIER_LABELS := {
 ##   Fuel I: pump, fuel tank
 ##   Fuel II: large fuel tank
 ##   Fuel III: very large fuel tank, reinforced floor
-##   Liquor I: bar, beer fridge, barstool, nut bowl
-##   Liquor II: wine rack, bar sign
+##   Liquor I: bar, beer fridge, barstool
+##   Liquor II: wine rack, bar sign, nut bowl (Matt, 2027-01-01)
 ##   Liquor III: liquor shelf, jukebox, laminated floor
 ##   Medical I: medical bed, medical vending
 ##   Medical II: cryopod
@@ -195,8 +195,8 @@ const TIER_MACHINES := {
 	"fuel_1": [StationGrid.Machine.FUEL_PUMP, StationGrid.Machine.FUEL_TANK],
 	"fuel_2": [StationGrid.Machine.LARGE_FUEL_TANK],
 	"fuel_3": [StationGrid.Machine.VERY_LARGE_FUEL_TANK],
-	"liquor_1": [StationGrid.Machine.BAR, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.BARSTOOL, StationGrid.Machine.NUTS],
-	"liquor_2": [StationGrid.Machine.WINE_RACK],
+	"liquor_1": [StationGrid.Machine.BAR, StationGrid.Machine.BEER_FRIDGE, StationGrid.Machine.BARSTOOL],
+	"liquor_2": [StationGrid.Machine.WINE_RACK, StationGrid.Machine.NUTS],  # SHEET_DRIFT_KITCHEN_NUTS_2027_01_01: nuts Liquor II (Matt)
 	"liquor_3": [StationGrid.Machine.LIQUOR_SHELF, StationGrid.Machine.JUKEBOX],
 	"medical_1": [StationGrid.Machine.MEDICAL_BED, StationGrid.Machine.MEDICAL_VENDING],
 	"medical_2": [StationGrid.Machine.CRYOPOD],  # CRYOPOD Medical II (Matt, 2026-12-27)

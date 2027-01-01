@@ -91,7 +91,7 @@ const MACHINE_COST := {
 	StationGrid.Machine.CAT_TOY: 5,  # Basics III (Matt schedule, 2026-12-31)
 	StationGrid.Machine.CRYOPOD: 150,  # CRYOPOD build cost (Matt ratified proposal, 2026-12-27), Medical II
 	StationGrid.Machine.CANDLE: 5,  # tabletop candle, Dining III (Matt, 2026-12-31)
-	StationGrid.Machine.NUTS: 5,  # bar-top nut bowl, Liquor I (Matt, 2026-12-31)
+	StationGrid.Machine.NUTS: 5,  # bar-top nut bowl, Liquor II (Matt, 2027-01-01)
 }
 const POSTER_COST := 5  # DECOR_PRICED (Matt, 2026-12-31): poster Basics III
 const BARSIGN_COST := 15  # bar sign Liquor II (Matt, 2026-12-31)
