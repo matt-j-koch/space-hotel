@@ -401,11 +401,14 @@ const ROOM_TIERS := {
 ## previously an untiered utility fallback). Renowned buff:
 ## staff and guests take half damage from all sources
 ## (built 2026-12-18, see RENOWNED_BUFFS).
+## MEDBAY_TIERS_CRYOPOD_2027_01_01 (Matt sheet redo): a
+## cryopod alone meets Modest, substitutes for the 3 beds
+## at Top-end, and is mandatory at Renowned (2 beds).
 	"Medbay": [
-		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.MEDICAL_BED: 1}], [{StationGrid.Machine.MEDICAL_VENDING: 1}]]},
+		{"min_size": Vector2i(-1, -1), "slots": [[{StationGrid.Machine.MEDICAL_BED: 1}, {StationGrid.Machine.CRYOPOD: 1}]]},
 		{"min_size": Vector2i(3, 2), "slots": [[{StationGrid.Machine.MEDICAL_BED: 2}], [{StationGrid.Machine.MEDICAL_VENDING: 1}]]},
-		{"min_size": Vector2i(5, 3), "slots": [[{StationGrid.Machine.MEDICAL_BED: 3}], [{StationGrid.Machine.MEDICAL_VENDING: 2}], [{StationGrid.Machine.CHAIR: 2}]]},
-		{"min_size": Vector2i(6, 6), "slots": [[{StationGrid.Machine.MEDICAL_BED: 4}], [{StationGrid.Machine.MEDICAL_VENDING: 3}], [{StationGrid.Machine.CHAIR: 4}], [{StationGrid.Machine.PLANT: 2}], [{StationGrid.Machine.TOILET: 1}], [{StationGrid.Machine.SHOWER: 1}], [{"WINDOW": 4}]]},
+		{"min_size": Vector2i(5, 3), "slots": [[{StationGrid.Machine.MEDICAL_BED: 3}, {StationGrid.Machine.CRYOPOD: 1}], [{StationGrid.Machine.MEDICAL_VENDING: 2}], [{StationGrid.Machine.CHAIR: 2}]]},
+		{"min_size": Vector2i(6, 6), "slots": [[{StationGrid.Machine.CRYOPOD: 1}], [{StationGrid.Machine.MEDICAL_BED: 2}], [{StationGrid.Machine.MEDICAL_VENDING: 3}], [{StationGrid.Machine.CHAIR: 4}], [{StationGrid.Machine.PLANT: 2}], [{StationGrid.Machine.TOILET: 1}], [{StationGrid.Machine.SHOWER: 1}], [{"WINDOW": 4}]]},
 	],
 	## Fuel Station (fuel build, Matt 2026-12-15; sheet Rooms
 	## tab). No room requirement gates fuel infrastructure — the
