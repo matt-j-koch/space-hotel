@@ -465,6 +465,7 @@ var faction_rep_snapshot := 0.0  # QUESTS_FACTION_REP: faction rep at arrival; s
 var quest_id := 0  # QUESTS_FACTION_REP: 0 = ordinary guest, otherwise the quest that brought them
 var quest_role := ""
 var free_service := false  # charity guests: services cost nothing and are never stolen
+var quest_rep_suppressed := false  # QUEST_NEIGHBOUR_FIXES: released by an abandoned/failed quest; departure moves no faction rep
 var archetype: int = Archetype.TRADER
 var purpose: int = Purpose.DINER
 var satisfaction := 50.0

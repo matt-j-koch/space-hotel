@@ -7,6 +7,9 @@ extends RefCounted
 ## completion/failure and reward choice. Quest alerts are returned
 ## in Main.get_alerts()'s shape with a quest_id, so the top-left
 ## alert stack displays them and a click opens the quest window.
+## QUEST_NEIGHBOUR_FIXES (Matt, 2027-01-01): shuttle in-flight
+## guard + cancel on abandon/fail, offer cadence, no duplicate
+## kinds, meetable eligibility, arrival-paused deadlines.
 
 const FACTION_COUNT := 4
 const REP_MIN := -100.0
@@ -170,6 +173,8 @@ func _trim_number(amount: float) -> String:
 ## by review weight like station reputation. Quest guests also
 ## resolve their quest here (dignitary / charity / POI / backup).
 func guest_departed(info: Dictionary) -> void:
+	if bool(info.get("quest_rep_suppressed", false)):
+		return  # released by an abandoned/failed quest
 	var faction: int = int(info.get("faction", -1))
 	var amount := (float(info.get("satisfaction", 50.0)) - 50.0) \
 		* DEPARTURE_REP_FACTOR * float(info.get("review_weight", 1.0))
@@ -214,7 +219,7 @@ func update(delta: float) -> void:
 				Guest.FACTION_NAMES[int(expired["faction"])], _signed(DECLINE_REP)])
 			_count("quests_declined")
 			_offer_timer = randf_range(OFFER_INTERVAL_MIN, OFFER_INTERVAL_MAX)
-	elif _active.size() < MAX_ACTIVE_QUESTS:
+	elif _running_count() < MAX_ACTIVE_QUESTS:
 		_offer_timer -= delta
 		if _offer_timer <= 0.0:
 			if not _roll_offer():
@@ -252,11 +257,34 @@ func _scaled_int(low: int, high: int, maturity: int) -> int:
 	return randi_range(segment_low, maxi(segment_low, segment_high))
 
 
+## Quests actually running. A completed quest awaiting its
+## reward choice is not running: it must not block offers or
+## its faction, or banking two rewards opts out of quests.
+func _running_count() -> int:
+	var count := 0
+	for quest in _active:
+		if String(quest["state"]) == "active":
+			count += 1
+	return count
+
+
 func _faction_busy(faction: int) -> bool:
 	if not _offer.is_empty() and int(_offer["faction"]) == faction:
 		return true
 	for quest in _active:
-		if int(quest["faction"]) == faction:
+		if int(quest["faction"]) == faction \
+				and String(quest["state"]) == "active":
+			return true
+	return false
+
+
+## One running quest per kind across all factions: duplicates
+## double-pay one action (Arrest) or starve the second quest
+## of diverted progress (Give Meals/Fuel).
+func _kind_busy(kind: String) -> bool:
+	for quest in _active:
+		if String(quest["kind"]) == kind \
+				and String(quest["state"]) == "active":
 			return true
 	return false
 
@@ -273,21 +301,39 @@ func _eligible_kinds(faction: int, context: Dictionary) -> Array:
 	return kinds
 
 
+## Quest guests are Leisure purpose: they demand hunger and
+## recreation, so both services must be open or they eat
+## no-facility penalties through no player fault.
+func _leisure_services_open(context: Dictionary) -> bool:
+	return bool(context.get("hunger_open", false)) \
+		and bool(context.get("recreation_open", false))
+
+
 func _kind_eligible(kind: String, context: Dictionary) -> bool:
+	if _kind_busy(kind):
+		return false
 	match kind:
 		"raider_onslaught":
 			return bool(context.get("hull_available", false)) \
 				and int(context.get("population", 0)) >= 6 \
 				and _maturity(context) >= 1
 		"provide_backup":
+			# Gunslingers arrive on one shuttle that then holds
+			# its airlock, so the whole party must fit one
+			# airlock or the rest can never dock.
 			return bool(context.get("hull_available", false)) \
 				and bool(context.get("free_airlock", false)) \
-				and int(context.get("population", 0)) >= 4
+				and int(context.get("population", 0)) >= 4 \
+				and int(context.get("max_airlock_tiles", 0)) >= 3 \
+				and _leisure_services_open(context)
 		"prove_creditworthiness":
-			return int(context.get("credits", 0)) < 2000
+			# Not already holding the target: no free reward
+			# for a balance the station already has.
+			return int(context.get("credits", 0)) \
+				< [500, 1000, 2000][_maturity(context)]
 		"charity_event", "protect_person", "host_dignitary":
 			return bool(context.get("free_airlock", false)) \
-				and bool(context.get("any_service_open", false))
+				and _leisure_services_open(context)
 		"build_renowned_room":
 			var candidates: Array = context.get("renowned_candidates", [])
 			return not candidates.is_empty()
@@ -298,10 +344,15 @@ func _kind_eligible(kind: String, context: Dictionary) -> bool:
 			var services: Array = context.get("freeze_services", [])
 			return not services.is_empty()
 		"give_meals":
-			return bool(context.get("has_kitchen", false))
+			# A kitchen that is on, powered, unworn, with a
+			# cook assigned: a merely-existing kitchen may
+			# never produce a meal.
+			return bool(context.get("working_kitchen", false))
 		"give_fuel":
+			# Capacity must hold the smallest target, or the
+			# quest needs a trader refill inside its deadline.
 			return bool(context.get("fuel_licence", false)) \
-				and int(context.get("fuel_capacity", 0)) > 0
+				and int(context.get("fuel_capacity", 0)) >= 20
 	return false
 
 
@@ -396,7 +447,8 @@ func _make_quest(kind: String, faction: int, context: Dictionary) -> Dictionary:
 			params["waves_left"] = 3
 			params["raiders_left"] = int(quest["target"])
 		"provide_backup":
-			params["gunslingers"] = _scaled_int(3, 5, maturity)
+			params["gunslingers"] = mini(_scaled_int(3, 5, maturity),
+				maxi(3, int(context.get("max_airlock_tiles", 3))))
 			params["raiders"] = _scaled_int(4, 8, maturity)
 			quest["target"] = int(params["raiders"])
 			quest["objective"] = "Shelter %d wounded gunslingers. Raiders (%d) will follow shortly after; at least half the gunslingers must survive." % [int(params["gunslingers"]), int(params["raiders"])]
@@ -422,7 +474,9 @@ func _make_quest(kind: String, faction: int, context: Dictionary) -> Dictionary:
 		"protect_person":
 			params["hours"] = _scaled_int(5, 10, maturity)
 			quest["target"] = int(params["hours"]) * 25
-			quest["deadline"] = float(quest["target"]) + 180.0
+			# Deadline is the protection time aboard; it does
+			# not run while the POI is still travelling in.
+			quest["deadline"] = float(quest["target"])
 			quest["objective"] = "Receive a person of interest and keep them alive aboard for %d game-hours. If they die or storm out, the quest fails." % int(params["hours"])
 		"service_freeze":
 			var services: Array = context.get("freeze_services", [])
@@ -435,10 +489,12 @@ func _make_quest(kind: String, faction: int, context: Dictionary) -> Dictionary:
 			quest["target"] = _scaled_int(10, 30, maturity)
 			quest["objective"] = "Donate %d produced meals. Kitchen and gourmet meals are diverted as they are cooked; vending meals do not count." % int(quest["target"])
 		"give_fuel":
-			quest["target"] = _scaled_int(20, 60, maturity)
+			quest["target"] = mini(_scaled_int(20, 60, maturity),
+				int(context.get("fuel_capacity", 20)))
 			quest["objective"] = "Donate %d fuel from tank stock. Fuel is transferred as it becomes available." % int(quest["target"])
 		"host_dignitary":
 			quest["target"] = 70
+			quest["deadline"] = 360.0  # from arrival, not accept
 			quest["objective"] = "Host a visiting dignitary (a VIP of this faction). They must depart with satisfaction at least 70."
 	return quest
 
@@ -448,7 +504,7 @@ func _make_quest(kind: String, faction: int, context: Dictionary) -> Dictionary:
 func accept_quest(quest_id: int) -> bool:
 	if _offer.is_empty() or int(_offer["id"]) != quest_id:
 		return false
-	if _active.size() >= MAX_ACTIVE_QUESTS:
+	if _running_count() >= MAX_ACTIVE_QUESTS:
 		return false
 	var quest := _offer
 	_offer = {}
@@ -457,6 +513,9 @@ func accept_quest(quest_id: int) -> bool:
 	quest["timer"] = 0.0
 	quest["retry_timer"] = 0.0
 	_active.append(quest)
+	# Next offer rolls 3-5 game-minutes after accepting, not
+	# on the next tick.
+	_offer_timer = randf_range(OFFER_INTERVAL_MIN, OFFER_INTERVAL_MAX)
 	_log("Quest accepted — %s (%s)." % [String(quest["title"]), Guest.FACTION_NAMES[int(quest["faction"])]])
 	_start_quest(quest)
 	return true
@@ -514,7 +573,6 @@ func claim_reward(quest_id: int, choice: String) -> bool:
 			return false
 	_active.erase(quest)
 	_count("quests_completed")
-	_offer_timer = randf_range(OFFER_INTERVAL_MIN, OFFER_INTERVAL_MAX)
 	return true
 
 
@@ -576,7 +634,7 @@ func _complete_quest(quest: Dictionary) -> void:
 func _fail_quest(quest: Dictionary, reason: String) -> void:
 	if String(quest["state"]) != "active":
 		return
-	_cleanup_quest(quest)
+	_cleanup_quest(quest, true)
 	_active.erase(quest)
 	var faction: int = int(quest["faction"])
 	var malus: float = float(FAIL_REP[String(quest["rarity"])])
@@ -584,22 +642,35 @@ func _fail_quest(quest: Dictionary, reason: String) -> void:
 	_log("Quest failed — %s (%s; %s %s reputation)." % [
 		String(quest["title"]), reason, Guest.FACTION_NAMES[faction], _signed(malus)])
 	_count("quests_failed")
-	_offer_timer = randf_range(OFFER_INTERVAL_MIN, OFFER_INTERVAL_MAX)
 
 
-func _cleanup_quest(quest: Dictionary) -> void:
+func _cleanup_quest(quest: Dictionary, cancelled: bool = false) -> void:
 	if String(quest["kind"]) == "service_freeze" and String(quest["phase"]) == "frozen":
 		var params: Dictionary = quest["params"]
 		_call_hook("set_frozen", [String(params["need"]), false])
-	if String(quest["kind"]) in ["provide_backup", "protect_person"]:
+	if cancelled:
+		# Abandon/fail stops arrivals: inbound quest shuttles
+		# and raider ships turn away, aboard quest guests are
+		# released without moving reputation, aboard quest
+		# raiders stay but are no longer tracked.
+		_call_hook("cancel_arrivals", [int(quest["id"])])
+	elif String(quest["kind"]) in ["provide_backup", "protect_person"]:
 		_call_hook("release_guests", [int(quest["id"])])
 
 
 # --- Per-quest updates ----------------------------------------------------
 
 func _update_quest(quest: Dictionary, delta: float) -> void:
-	quest["deadline"] = float(quest["deadline"]) - delta
 	var kind: String = String(quest["kind"])
+	# Arrival-phase deadlines do not run: a held airlock is
+	# normal station traffic, not the player's failure. The
+	# deadline starts (or resets) when the guests step off.
+	# Charity runs from its first guest; later waves are the
+	# player's pacing problem.
+	var awaiting_arrival := String(quest["phase"]) == "arrival" \
+		and not (kind == "charity_event" and int(quest["spawned"]) > 0)
+	if not awaiting_arrival:
+		quest["deadline"] = float(quest["deadline"]) - delta
 	var context := _context()
 	match kind:
 		"give_fuel":
@@ -763,6 +834,13 @@ func raider_wave_fizzled(quest_id: int, count: int) -> void:
 
 
 func _try_spawn_quest_guests(quest: Dictionary) -> void:
+	# One quest shuttle in flight per quest: retrying while
+	# one approaches/docks used to send duplicates that
+	# overshot the target or arrived after abandoning.
+	var in_flight: Dictionary = _context().get("quest_shuttles_in_flight", {})
+	if int(in_flight.get(int(quest["id"]), 0)) > 0:
+		quest["retry_timer"] = 5.0
+		return
 	var kind: String = String(quest["kind"])
 	var spec := {
 		"quest_id": int(quest["id"]),
@@ -774,6 +852,7 @@ func _try_spawn_quest_guests(quest: Dictionary) -> void:
 		"stay": -1.0,
 		"wallet": -1,
 		"free_service": false,
+		"exact_fit": kind in ["provide_backup", "protect_person", "host_dignitary"],
 		"health": 100.0,
 		"traits": [],
 	}
@@ -824,6 +903,7 @@ func quest_guest_spawned(quest_id: int, guest_id: int) -> void:
 			if ids.size() >= int(params["gunslingers"]):
 				quest["phase"] = "waiting_raiders"
 				quest["timer"] = randf_range(60.0, 90.0)
+				quest["deadline"] = 600.0
 		"charity_event":
 			quest["spawned"] = int(quest["spawned"]) + 1
 			quest["phase"] = "arrival" if int(quest["spawned"]) < int(quest["target"]) else "aboard"
@@ -831,8 +911,10 @@ func quest_guest_spawned(quest_id: int, guest_id: int) -> void:
 		"protect_person":
 			quest["phase"] = "aboard"
 			quest["timer"] = float(quest["target"])
+			quest["deadline"] = float(quest["target"]) + 30.0
 		"host_dignitary":
 			quest["phase"] = "aboard"
+			quest["deadline"] = 360.0
 
 
 func _quest_guest_resolved(info: Dictionary, departed: bool) -> void:

@@ -728,6 +728,7 @@ func _ready() -> void:
 		"spawn_guests": Callable(self, "_quest_spawn_guests"),
 		"start_raiders": Callable(self, "_quest_start_raiders"),
 		"release_guests": Callable(self, "_quest_release_guests"),
+		"cancel_arrivals": Callable(self, "_quest_cancel_arrivals"),
 		"applicant_reward": Callable(self, "_quest_applicant_reward"),
 	})
 	_food.quest_meal_sink = Callable(_quests, "consume_produced_meal")
@@ -2489,25 +2490,57 @@ func _quest_context() -> Dictionary:
 			if not room.is_staff_only and _rooms.has_service_bar(room, need):
 				freeze_services.append(need)
 				break
+	# QUEST_NEIGHBOUR_FIXES: a Renowned room is only offered
+	# when every requirement slot has an alternative whose
+	# licences are all owned, so the room is buildable now.
 	var renowned_candidates: Array = []
-	var renowned_gates := {
-		"Hotel Room": "hotel_1", "Greenhouse": "basics_2",
-		"Dining": "dining_2", "Observation Deck": "gaming_1",
-		"Casino / Lounge": "gaming_1", "Kitchen": "dining_2",
-		"Bar": "liquor_1", "Fuel Station": "fuel_1",
-		"Crew Quarters": "basics_1", "Medbay": "medical_1",
+	var finish_tiers := {
+		"WINDOW": "basics_2", "FULL_CARPETED": "hotel_3",
+		"FULL_CHECKERED": "dining_4", "FULL_CASINO": "gaming_3",
+		"FULL_LAMINATED": "liquor_3", "FULL_REINFORCED": "fuel_3",
 	}
-	for room_type in renowned_gates:
-		if _licence_owned_id(String(renowned_gates[room_type])) \
-				and not _rooms.has_renowned(room_type):
+	for room_type in RoomMap.ROOM_TIERS:
+		var tiers: Array = RoomMap.ROOM_TIERS[room_type]
+		if tiers.size() < 4 or _rooms.has_renowned(room_type):
+			continue
+		var buildable := true
+		for slot in tiers[3]["slots"]:
+			var slot_ok := false
+			for alternative in slot:
+				var alt_ok := true
+				for item in alternative:
+					if item is String:
+						var tier_id: String = String(finish_tiers.get(String(item), ""))
+						if not tier_id.is_empty() and not _licence_owned_id(tier_id):
+							alt_ok = false
+					else:
+						var machine_tier: String = String(_machine_tier.get(int(item), ""))
+						if not machine_tier.is_empty() and not _licence_owned_id(machine_tier):
+							alt_ok = false
+				if alt_ok:
+					slot_ok = true
+					break
+			if not slot_ok:
+				buildable = false
+				break
+		if buildable:
 			renowned_candidates.append(room_type)
 	var has_kitchen := false
+	var working_kitchen := false
+	var has_cook := false
+	for member in _staff:
+		if member.is_alive() and not member.is_for_sale \
+				and not member.is_leaving() and member.job_priority("cook") > 0:
+			has_cook = true
+			break
 	for c in _grid.machine_cells():
 		var machine: int = _grid.get_machine(c)
 		if machine == StationGrid.Machine.KITCHEN \
 				or machine == StationGrid.Machine.GOURMET_KITCHEN:
 			has_kitchen = true
-			break
+			if has_cook and _grid.is_machine_on(c) \
+					and _power.is_powered(c) and not _grid.is_worn(c):
+				working_kitchen = true
 	var quest_raiders_alive := {}
 	for raider in _raiders:
 		if raider.quest_id > 0:
@@ -2526,12 +2559,17 @@ func _quest_context() -> Dictionary:
 		"any_service_open": _rooms.any_guest_service_open("hunger") \
 			or _rooms.any_guest_service_open("rest") \
 			or _rooms.any_guest_service_open("recreation"),
+		"hunger_open": _rooms.any_guest_service_open("hunger"),
+		"recreation_open": _rooms.any_guest_service_open("recreation"),
+		"max_airlock_tiles": _shuttles.largest_airlock_capacity(),
+		"quest_shuttles_in_flight": _shuttles.quest_in_flight_map(),
 		"hull_available": not _quest_hull_walls().is_empty(),
 		"staff_candidates": staff_candidates,
 		"freeze_services": freeze_services,
 		"renowned_candidates": renowned_candidates,
 		"renowned_types": _rooms.renowned_types(),
 		"has_kitchen": has_kitchen,
+		"working_kitchen": working_kitchen,
 		"fuel_licence": _licence_owned_id("fuel_1"),
 		"fuel_capacity": _fuel.capacity(),
 		"quest_raiders_alive": quest_raiders_alive,
@@ -2560,6 +2598,26 @@ func _quest_spawn_guests(spec: Dictionary) -> bool:
 func _quest_release_guests(quest_id: int) -> void:
 	for guest in _guests:
 		if guest.quest_id == quest_id and guest.is_alive():
+			guest.force_depart()
+
+
+## QUEST_NEIGHBOUR_FIXES: abandon/fail stops quest arrivals.
+## Inbound shuttles/raider ships turn away; aboard quest
+## guests leave without free service or reputation movement;
+## aboard quest raiders stay hostile but untracked.
+func _quest_cancel_arrivals(quest_id: int) -> void:
+	_shuttles.cancel_quest_shuttles(quest_id)
+	for ship in _approaching_raiders.duplicate():
+		if int(ship.get("quest_id", 0)) == quest_id:
+			_approaching_raiders.erase(ship)
+	for raider in _raiders:
+		if raider.quest_id == quest_id:
+			raider.quest_id = 0
+	for guest in _guests:
+		if guest.quest_id == quest_id and guest.is_alive():
+			guest.quest_id = 0
+			guest.free_service = false
+			guest.quest_rep_suppressed = true
 			guest.force_depart()
 
 
@@ -6315,6 +6373,7 @@ func _on_guest_departed(guest: Guest) -> void:
 		"review_weight": guest.review_weight(),
 		"quest_id": guest.quest_id,
 		"guest_id": guest.guest_id,
+		"quest_rep_suppressed": guest.quest_rep_suppressed,
 	})
 	var rep_delta := int(round(_reputation - old_reputation))
 	var rep_sign := "+" if rep_delta >= 0 else ""

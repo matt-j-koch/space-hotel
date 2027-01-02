@@ -222,6 +222,12 @@ func dock_shuttle(manifest_size: int, archetype: int = -1, purpose: int = -1, qu
 		var manifest := mini(mini(manifest_size, MAX_MANIFEST), _free_tiles_in(room))
 		if manifest <= 0 and manifest_size > 0:
 			continue
+		# QUEST_NEIGHBOUR_FIXES: a quest party that must arrive
+		# together (gunslingers) only docks where it all fits;
+		# a capped manifest would strand the rest behind the
+		# first shuttle holding the airlock.
+		if bool(quest_spec.get("exact_fit", false)) and manifest < manifest_size:
+			continue
 		# A shuttle with guests gets one purpose for the whole
 		# manifest (see the dock_shuttle comment). A pickup
 		# shuttle brings no one, so its purpose is -1 and it
@@ -513,6 +519,46 @@ func shuttle_stay(shuttle_id: int) -> float:
 
 ## QUESTS_FACTION_REP: the quest guest spec this shuttle carries,
 ## {} for an ordinary shuttle. Main reads it per guest spawned.
+## QUEST_NEIGHBOUR_FIXES: quest guests still travelling in,
+## per quest id (approaching manifest + docked pending).
+func quest_in_flight_map() -> Dictionary:
+	var out := {}
+	for shuttle in _approaching:
+		var spec: Dictionary = shuttle.get("quest_spec", {})
+		var qid: int = int(spec.get("quest_id", 0))
+		if qid > 0:
+			out[qid] = int(out.get(qid, 0)) + int(shuttle["manifest"])
+	for shuttle in _shuttles:
+		var spec: Dictionary = shuttle.get("quest_spec", {})
+		var qid: int = int(spec.get("quest_id", 0))
+		if qid > 0 and int(shuttle.get("pending", 0)) > 0:
+			out[qid] = int(out.get(qid, 0)) + int(shuttle["pending"])
+	return out
+
+
+## QUEST_NEIGHBOUR_FIXES: abandoning/failing a quest turns its
+## inbound shuttle away and stops a docked one disembarking.
+func cancel_quest_shuttles(quest_id: int) -> void:
+	for shuttle in _approaching.duplicate():
+		var spec: Dictionary = shuttle.get("quest_spec", {})
+		if int(spec.get("quest_id", 0)) == quest_id:
+			_approaching.erase(shuttle)
+	for shuttle in _shuttles:
+		var spec: Dictionary = shuttle.get("quest_spec", {})
+		if int(spec.get("quest_id", 0)) == quest_id:
+			shuttle["pending"] = 0
+			shuttle["quest_spec"] = {}
+
+
+## QUEST_NEIGHBOUR_FIXES: largest party one airlock can
+## receive, for quest eligibility (gunslingers fit together).
+func largest_airlock_capacity() -> int:
+	var best := 0
+	for room in _rooms.airlock_rooms():
+		best = maxi(best, mini(MAX_MANIFEST, _free_tiles_in(room)))
+	return best
+
+
 func quest_spec_for_shuttle(shuttle_id: int) -> Dictionary:
 	var shuttle := _shuttle_by_id(shuttle_id)
 	if shuttle.is_empty():
